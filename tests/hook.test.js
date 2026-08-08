@@ -44,8 +44,32 @@ test('hook fails open when the policy file is unavailable', () => {
 
 test('hook source stays dependency-free and non-telemetry', () => {
   const source = fs.readFileSync(hookPath, 'utf8');
+  const forbiddenWriteApi = /\b(?:writeFile|appendFile)(?:Sync)?\b|\bcreateWriteStream\b/;
+
+  assert.match(source, /^const \{ readFileSync \} = require\('node:fs'\);$/m);
+  assert.match(source, /process\.stdout\.write\(/);
 
   for (const pattern of ['http', 'https', 'fetch(', 'net', 'tls', 'child_process', 'telemetry']) {
     assert.ok(!source.includes(pattern), `expected hook source not to include ${pattern}`);
   }
+
+  assert.equal(forbiddenWriteApi.test(source), false, 'expected hook source not to include file-write APIs');
+
+  const badSource = [
+    "const { readFileSync } = require('node:fs');",
+    "const fs = require('node:fs');",
+    "fs.createWriteStream('policy.log');",
+    "process.stdout.write('{}');",
+  ].join('\n');
+
+  assert.throws(
+    () => {
+      assert.equal(
+        forbiddenWriteApi.test(badSource),
+        false,
+        'expected hook source not to include file-write APIs',
+      );
+    },
+    /expected hook source not to include file-write APIs/,
+  );
 });

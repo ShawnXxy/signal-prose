@@ -37,3 +37,19 @@ Implemented the thin Copilot hook and plugin manifests.
 ## Concerns
 
 - None.
+
+## Fix round 1
+
+- Strengthened `tests/hook.test.js` static safety gate to reject `writeFile`, `appendFile`, and `createWriteStream` via one shared regex, including sync variants.
+- Kept `process.stdout.write` explicitly allowed and asserted the hook fs import stays limited to `readFileSync`.
+- Added a representative in-memory bad source string and verified the new assertion throws on it.
+
+## Commands / results (round 1)
+
+- `node --test tests/hook.test.js` ✅
+- `npm test` ✅
+
+## Exact results
+
+- Hook tests: 3/3 passing
+- Full Node test suite: 6/6 passing
