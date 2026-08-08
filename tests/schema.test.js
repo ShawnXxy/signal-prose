@@ -146,10 +146,32 @@ test('documentation contract covers installation, hosts, and license', () => {
   assert.match(readme, /copilot plugin marketplace add/);
   assert.match(readme, /copilot plugin install signal-prose@signal-prose/);
   assert.match(readme, /copilot plugin install \./);
-  assert.match(readme, /Copilot App/);
-  assert.match(readme, /cloud agent/);
+  for (const artifactClass of [
+    /architecture documents/i,
+    /\bADRs\b/,
+    /runbooks/i,
+    /release notes/i,
+    /code reviews/i,
+    /Markdown/i,
+    /plain-text/i,
+    /HTML/i,
+  ]) {
+    assert.match(readme, artifactClass);
+  }
+  for (const validationSurface of [
+    /Copilot CLI/i,
+    /copilot plugin list/i,
+    /fresh session/i,
+    /Copilot App/i,
+    /cloud agent/i,
+    /repository configuration/i,
+    /Other Agent Skills-compatible host/i,
+    /skills\/signal-prose/i,
+  ]) {
+    assert.match(readme, validationSurface);
+  }
+  assert.match(readme, /Skill-only/i);
   assert.match(readme, /best-effort/i);
-  assert.match(readme, /repository configuration/i);
   assert.match(readme, /npm test/);
   assert.match(readme, /no telemetry/i);
   assert.match(license, /^MIT License/);
