@@ -24,6 +24,12 @@ test('frozen bilingual evaluation corpus matches schema', () => {
     .split(/\r?\n/)
     .filter(Boolean)
     .map((line) => JSON.parse(line));
+  const baselinesPath = path.join(__dirname, '..', 'evals', 'baseline.jsonl');
+  const baselines = fs
+    .readFileSync(baselinesPath, 'utf8')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 
   assert.equal(cases.length, 12);
   assert.deepEqual(
@@ -66,12 +72,49 @@ test('frozen bilingual evaluation corpus matches schema', () => {
     assert.ok(Array.isArray(scenario.mustNotChange));
     assert.ok(scenario.mustNotChange.length > 0);
     assert.ok(Array.isArray(scenario.baselineFailures));
-    assert.ok(scenario.baselineFailures.length > 0);
 
     const languages = languagesByClass.get(scenario.class) ?? [];
     languages.push(scenario.language);
     languagesByClass.set(scenario.class, languages);
   }
+
+  assert.equal(baselines.length, cases.length, 'each frozen case needs one baseline record');
+  assert.deepEqual(
+    baselines.map(({ id }) => id).sort(),
+    cases.map(({ id }) => id).sort(),
+    'baseline records must match case IDs exactly once',
+  );
+
+  const baselinesById = new Map(baselines.map((baseline) => [baseline.id, baseline]));
+  for (const scenario of cases) {
+    const baseline = baselinesById.get(scenario.id);
+    assert.equal(typeof baseline.rawOutput, 'string');
+    assert.ok(baseline.rawOutput.length > 0);
+    assert.equal(typeof baseline.metadata, 'object');
+    assert.ok(baseline.metadata);
+
+    for (const field of ['capturedAt', 'cliVersion', 'model', 'effort', 'commandProfile']) {
+      assert.equal(typeof baseline.metadata[field], 'string', `${scenario.id} metadata.${field}`);
+      assert.ok(baseline.metadata[field].length > 0, `${scenario.id} metadata.${field}`);
+    }
+    assert.ok(
+      Number.isFinite(Date.parse(baseline.metadata.capturedAt)),
+      `${scenario.id} metadata.capturedAt must be an ISO date`,
+    );
+    assert.ok(Array.isArray(baseline.supportedFailures));
+    assert.deepEqual(scenario.baselineFailures, baseline.supportedFailures);
+  }
+
+  const failureCounts = new Map();
+  for (const { baselineFailures } of cases) {
+    for (const failure of baselineFailures) {
+      failureCounts.set(failure, (failureCounts.get(failure) ?? 0) + 1);
+    }
+  }
+  assert.ok(
+    [...failureCounts.values()].some((count) => count > 1),
+    'the corpus must retain at least one recurring observed baseline failure',
+  );
 
   for (const [scenarioClass, languages] of languagesByClass) {
     assert.equal(languages.length, 2, `${scenarioClass} should have exactly two records`);
