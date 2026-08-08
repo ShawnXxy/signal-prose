@@ -67,7 +67,7 @@ Create `package.json` with no dependency fields:
   "description": "Ambient authoring guidance for precise developer-facing prose.",
   "license": "MIT",
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18"
@@ -457,7 +457,7 @@ assert.match(readme, /cloud agent/);
 assert.match(readme, /best-effort/i);
 assert.match(readme, /repository configuration/i);
 assert.match(readme, /npm test/);
-assert.doesNotMatch(readme, /MCP|telemetry/i);
+assert.match(readme, /no telemetry/i);
 ```
 
 Assert `LICENSE` starts with `MIT License`.
@@ -495,7 +495,7 @@ Create `README.md` with:
 5. Behavior: `sessionStart` and `subagentStart` load the compact shared policy; substantial direct writing can load or explicitly invoke the full `signal-prose` Skill.
 6. Copilot App/cloud limitation exactly: both can use the bundled Skill; App plugin hooks are not currently documented; cloud-agent hooks are loaded from repository configuration, not installed plugins; v1 therefore provides best-effort automatic Skill selection on those surfaces and does not alter custom instructions.
 7. Portability: compatible hosts should reuse `skills/signal-prose` and add only a host adapter.
-8. Privacy and failure: no network, no prompt/output recording, and hook failure does not block the session.
+8. Privacy and failure: no network, no telemetry, no prompt/output recording, and hook failure does not block the session.
 9. Validation:
 
    ```shell
