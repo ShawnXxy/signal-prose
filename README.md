@@ -13,8 +13,10 @@ Out of scope: ordinary chat, untouched prose, source tokens, generated code, and
 ### Copilot CLI local development
 
 ```shell
-copilot plugin install .
+copilot --plugin-dir . plugin list
 ```
+
+This mounts the local directory for the command and lists `signal-prose` under External Plugins. Copilot CLI's `plugin install` accepts marketplace, repository, or git-URL sources; it does not accept `.` as a local source.
 
 ### Marketplace install
 
@@ -29,7 +31,7 @@ Replace `OWNER/REPOSITORY` with the published repository before running the mark
 
 Mechanism is not proof that Signal Prose ran. Use the validation contract below to verify activation on each host surface.
 
-- **Copilot CLI:** local or marketplace plugin installs wire `sessionStart` and `subagentStart` to load the compact shared policy. Substantial direct writing can then load or explicitly invoke the full `signal-prose` Skill.
+- **Copilot CLI:** local directory mounting or marketplace plugin installs wire `sessionStart` and `subagentStart` to load the compact shared policy. Substantial direct writing can then load or explicitly invoke the full `signal-prose` Skill.
 - **Copilot App:** the bundled Skill can be used, but App plugin-hook support is not currently documented, so v1 does not claim plugin-hook activation there and treats Skill selection as best-effort.
 - **Cloud agent:** the bundled Skill can be used in the cloud agent, but installed-plugin hooks do not apply. Any hook on this surface must come from repository configuration, not installed plugins, so any automatic Skill selection is best-effort.
 - **Other Agent Skills-compatible host:** load `skills/signal-prose` and keep any extra integration limited to the host adapter.
@@ -38,7 +40,7 @@ Mechanism is not proof that Signal Prose ran. Use the validation contract below 
 
 | Host | Validation |
 | --- | --- |
-| Copilot CLI | Install locally, confirm `signal-prose` appears in `copilot plugin list`, start a fresh session, verify Skill availability, then exercise the direct-writing, session, and subagent cases through `evals/rubric.md`. |
+| Copilot CLI | Run `copilot --plugin-dir . plugin list` and confirm `signal-prose` appears under External Plugins, start a fresh session with `--plugin-dir .`, verify Skill availability, then exercise the direct-writing, session, and subagent cases through `evals/rubric.md`. |
 | Copilot App | Explicitly invoke or use the bundled Skill and validate the Skill-only rubric arm. Do not claim plugin-hook support. |
 | Cloud agent | Validate the bundled Skill and run the Skill-only rubric arm. Installed-plugin hooks do not apply; any hook proof must come from repository configuration in the target repository. |
 | Other Agent Skills-compatible host | Load `skills/signal-prose` and run the Skill-only rubric arm. |

@@ -145,7 +145,8 @@ test('documentation contract covers installation, hosts, and license', () => {
 
   assert.match(readme, /copilot plugin marketplace add/);
   assert.match(readme, /copilot plugin install signal-prose@signal-prose/);
-  assert.match(readme, /copilot plugin install \./);
+  assert.match(readme, /copilot --plugin-dir \. plugin list/);
+  assert.doesNotMatch(readme, /copilot plugin install \./);
   for (const artifactClass of [
     /architecture documents/i,
     /\bADRs\b/,
@@ -160,7 +161,7 @@ test('documentation contract covers installation, hosts, and license', () => {
   }
   for (const validationSurface of [
     /Copilot CLI/i,
-    /copilot plugin list/i,
+    /copilot --plugin-dir \. plugin list/i,
     /fresh session/i,
     /Copilot App/i,
     /cloud agent/i,
