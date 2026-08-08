@@ -102,3 +102,33 @@ test('signal-prose skill contract is present', () => {
   assert.match(corePolicy, /user.*repository.*artifact.*neutral expert/is);
   assert.match(corePolicy, /Do not change.*identifiers/is);
 });
+
+test('copilot plugin manifests are wired for policy injection', () => {
+  const plugin = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'plugin.json'), 'utf8'));
+  const hooks = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'hooks', 'copilot-hooks.json'), 'utf8'),
+  );
+  const marketplace = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '.github', 'plugin', 'marketplace.json'), 'utf8'),
+  );
+
+  assert.equal(plugin.name, 'signal-prose');
+  assert.equal(plugin.skills, 'skills/');
+  assert.equal(plugin.hooks, 'hooks/copilot-hooks.json');
+  assert.equal(plugin.mcpServers, undefined);
+  assert.deepEqual(Object.keys(hooks.hooks).sort(), ['sessionStart', 'subagentStart']);
+
+  for (const eventName of ['sessionStart', 'subagentStart']) {
+    assert.equal(hooks.hooks[eventName].length, 1);
+    assert.deepEqual(hooks.hooks[eventName][0], {
+      type: 'command',
+      bash: 'node "${PLUGIN_ROOT}/hooks/inject-policy.js"',
+      powershell: 'node "${PLUGIN_ROOT}\\hooks\\inject-policy.js"',
+      timeoutSec: 5,
+    });
+  }
+
+  assert.equal(marketplace.plugins.length, 1);
+  assert.equal(marketplace.plugins[0].name, 'signal-prose');
+  assert.equal(marketplace.plugins[0].source, './');
+});

@@ -1,0 +1,18 @@
+{
+  "name": "signal-prose",
+  "owner": {
+    "name": "Signal Prose contributors"
+  },
+  "metadata": {
+    "description": "The Signal Prose plugin marketplace.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "signal-prose",
+      "description": "Ambient guidance for precise developer-facing prose in international English and Simplified Chinese.",
+      "version": "1.0.0",
+      "source": "./"
+    }
+  ]
+}
