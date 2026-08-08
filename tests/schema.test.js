@@ -132,3 +132,25 @@ test('copilot plugin manifests are wired for policy injection', () => {
   assert.equal(marketplace.plugins[0].name, 'signal-prose');
   assert.equal(marketplace.plugins[0].source, './');
 });
+
+test('documentation contract covers installation, hosts, and license', () => {
+  const readmePath = path.join(__dirname, '..', 'README.md');
+  const licensePath = path.join(__dirname, '..', 'LICENSE');
+
+  assert.equal(fs.existsSync(readmePath), true, 'README.md must exist');
+  assert.equal(fs.existsSync(licensePath), true, 'LICENSE must exist');
+
+  const readme = fs.readFileSync(readmePath, 'utf8');
+  const license = fs.readFileSync(licensePath, 'utf8');
+
+  assert.match(readme, /copilot plugin marketplace add/);
+  assert.match(readme, /copilot plugin install signal-prose@signal-prose/);
+  assert.match(readme, /copilot plugin install \./);
+  assert.match(readme, /Copilot App/);
+  assert.match(readme, /cloud agent/);
+  assert.match(readme, /best-effort/i);
+  assert.match(readme, /repository configuration/i);
+  assert.match(readme, /npm test/);
+  assert.match(readme, /no telemetry/i);
+  assert.match(license, /^MIT License/);
+});
