@@ -82,3 +82,23 @@ test('frozen bilingual evaluation corpus matches schema', () => {
     );
   }
 });
+
+test('signal-prose skill contract is present', () => {
+  const skill = fs.readFileSync(
+    path.join(__dirname, '..', 'skills', 'signal-prose', 'SKILL.md'),
+    'utf8',
+  );
+  const corePolicy = fs.readFileSync(
+    path.join(__dirname, '..', 'skills', 'signal-prose', 'references', 'core-policy.md'),
+    'utf8',
+  );
+
+  assert.match(skill, /^---\r?\nname: signal-prose\r?\n/);
+  assert.match(skill, /references\/core-policy\.md/);
+  assert.match(skill, /Simplified Chinese|简体中文/);
+  assert.match(skill, /international English/i);
+  assert.match(skill, /ordinary chat/i);
+  assert.match(corePolicy, /newly generated or intentionally edited/i);
+  assert.match(corePolicy, /user.*repository.*artifact.*neutral expert/is);
+  assert.match(corePolicy, /Do not change.*identifiers/is);
+});
