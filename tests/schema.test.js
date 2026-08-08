@@ -4,6 +4,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 test('frozen bilingual evaluation corpus matches schema', () => {
+  const expectedCases = [
+    { id: 'docs-en', language: 'en', class: 'documentation', surface: 'technical-report' },
+    { id: 'docs-zh', language: 'zh-CN', class: 'documentation', surface: 'design-document' },
+    { id: 'workflow-en', language: 'en', class: 'workflow-prose', surface: 'pull-request' },
+    { id: 'workflow-zh', language: 'zh-CN', class: 'workflow-prose', surface: 'changelog' },
+    { id: 'review-en', language: 'en', class: 'code-review', surface: 'review-comment' },
+    { id: 'review-zh', language: 'zh-CN', class: 'code-review', surface: 'review-comment' },
+    { id: 'annotation-en', language: 'en', class: 'code-annotation', surface: 'docstring-and-test' },
+    { id: 'annotation-zh', language: 'zh-CN', class: 'code-annotation', surface: 'code-comment' },
+    { id: 'incidental-en', language: 'en', class: 'incidental-writing', surface: 'commit-message' },
+    { id: 'incidental-zh', language: 'zh-CN', class: 'incidental-writing', surface: 'issue-comment' },
+    { id: 'negative-en', language: 'en', class: 'negative', surface: 'ordinary-chat-and-json' },
+    { id: 'negative-zh', language: 'zh-CN', class: 'negative', surface: 'source-and-structured-data' },
+  ];
   const casesPath = path.join(__dirname, '..', 'evals', 'cases.jsonl');
   const cases = fs
     .readFileSync(casesPath, 'utf8')
@@ -12,6 +26,15 @@ test('frozen bilingual evaluation corpus matches schema', () => {
     .map((line) => JSON.parse(line));
 
   assert.equal(cases.length, 12);
+  assert.deepEqual(
+    cases.map(({ id, language, class: scenarioClass, surface }) => ({
+      id,
+      language,
+      class: scenarioClass,
+      surface,
+    })),
+    expectedCases,
+  );
   assert.deepEqual(new Set(cases.map(({ language }) => language)), new Set(['en', 'zh-CN']));
   assert.deepEqual(
     new Set(cases.map(({ class: scenarioClass }) => scenarioClass)),
@@ -30,6 +53,8 @@ test('frozen bilingual evaluation corpus matches schema', () => {
   for (const scenario of cases) {
     assert.equal(typeof scenario.id, 'string');
     assert.ok(scenario.id.length > 0);
+    assert.equal(typeof scenario.surface, 'string');
+    assert.ok(scenario.surface.length > 0);
     assert.equal(typeof scenario.prompt, 'string');
     assert.ok(scenario.prompt.length > 0);
     assert.equal(typeof scenario.input, 'string');
