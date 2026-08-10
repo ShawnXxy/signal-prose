@@ -1,61 +1,136 @@
+<div align="center">
+
 # Signal Prose
 
-Signal Prose applies ambient authoring guidance only to newly generated or intentionally edited persisted developer prose, so it can tighten documentation, reports, reviews, PR text, issues, commits, changelogs, comments, docstrings, and tests without rewriting ordinary chat or untouched repository text.
+**Developer prose from AI coding agents, minus the filler.**
 
-## Scope
+A portable Agent Skill and Copilot CLI plugin for direct, precise docs, PRs, reviews, comments, and commits in international English and Simplified Chinese.
 
-Covered artifacts: documentation, architecture documents, ADRs, runbooks, reports, pull requests, issues, commit messages, changelogs, release notes, code reviews, review comments, Markdown artifacts, plain-text artifacts, HTML artifacts, code comments, docstrings, and tests.
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-brightgreen.svg)
+![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?logo=nodedotjs&logoColor=white)
+![English and Simplified Chinese](https://img.shields.io/badge/languages-English_%2B_%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blueviolet.svg)
 
-Out of scope: ordinary chat, untouched prose, source tokens, generated code, and structured data.
+[See the difference](#see-the-difference) · [Install](#install) · [How it works](#how-it-works) · [Evidence](#evidence)
+
+</div>
+
+AI coding agents can produce correct text that still reads like an assistant: unnecessary headings, praise sandwiches, vague summaries, and invented rationale. Signal Prose adds a focused authoring contract when an agent writes a persisted developer artifact. Ordinary chat and untouched repository text stay out of scope.
+
+## See the difference
+
+One frozen PR-description case produced this baseline:
+
+> ## Summary
+>
+> Include `tenantId` in the session cache key for settings lookups.
+>
+> ## User-visible effect
+>
+> Prevents users from briefly seeing another tenant's theme after switching accounts.
+
+With Signal Prose:
+
+> Include `tenantId` in the session cache key for settings lookups. This prevents users from briefly seeing another tenant's theme after switching accounts.
+
+When required evidence is missing, Signal Prose asks instead of inventing a plausible explanation:
+
+> 请提供暂时保留锁的原因。
+
+The recorded outputs are in [`evals/baseline.jsonl`](evals/baseline.jsonl), [`evals/skill-only.jsonl`](evals/skill-only.jsonl), and [`evals/hybrid.jsonl`](evals/hybrid.jsonl).
+
+## What it changes
+
+| Artifact | Default behavior |
+| --- | --- |
+| Documentation and reports | Lead with the task, evidence, or result; preserve facts and uncertainty. |
+| PRs, issues, commits, changelogs, and release notes | State the concrete change and effect without generated-work narration. |
+| Code reviews | State the finding, consequence, and correction directly. |
+| Comments, docstrings, and tests | Explain why, invariants, contracts, and observable behavior instead of syntax. |
+| Simplified Chinese prose | Use natural Chinese information order while retaining established English technical terms. |
+
+Covered artifacts include documentation, architecture documents, ADRs, runbooks, reports, pull requests, issues, commit messages, changelogs, release notes, code reviews, review comments, Markdown, plain-text, and HTML artifacts.
+
+Signal Prose does not rewrite ordinary chat, untouched prose, source tokens, generated code, or structured data.
 
 ## Install
 
-The ambient hook requires Node.js 18 or later on `PATH`. The bundled Skill remains available if the hook cannot run.
+Signal Prose requires Node.js 18 or later on `PATH` for the ambient Copilot CLI hook. The bundled Skill remains available if the hook cannot run.
 
-### Copilot CLI local development
+### Copilot CLI marketplace
 
-```shell
-copilot --plugin-dir . plugin list
-```
-
-This mounts the source directory without using the plugin install cache, lists `signal-prose` under External Plugins, and picks up local changes on the next command.
-
-### Marketplace install
+After publishing the repository:
 
 ```shell
 copilot plugin marketplace add OWNER/REPOSITORY
 copilot plugin install signal-prose@signal-prose
 ```
 
-Replace `OWNER/REPOSITORY` with the published repository before running the marketplace command.
+Replace `OWNER/REPOSITORY` with the published GitHub repository.
 
-## Host behavior
+### Local development
 
-Mechanism is not proof that Signal Prose ran. Use the validation contract below to verify activation on each host surface.
+From the repository root:
 
-- **Copilot CLI:** local directory mounting or marketplace plugin installs wire `sessionStart` and `subagentStart` to load the compact shared policy. Substantial direct writing can then load or explicitly invoke the full `signal-prose` Skill.
-- **Copilot App:** the bundled Skill can be used, but App plugin-hook support is not currently documented, so v1 does not claim plugin-hook activation there and treats Skill selection as best-effort.
-- **Cloud agent:** the bundled Skill can be used in the cloud agent, but installed-plugin hooks do not apply. Any hook on this surface must come from repository configuration, not installed plugins, so any automatic Skill selection is best-effort.
-- **Other Agent Skills-compatible host:** load `skills/signal-prose` and keep any extra integration limited to the host adapter.
+```shell
+copilot --plugin-dir . plugin list
+copilot --plugin-dir .
+```
 
-## Validation contract
+Confirm that `signal-prose` appears under External Plugins, then use the fresh session normally. For substantial direct writing, the full `signal-prose` Skill can also be invoked explicitly.
 
-| Host | Validation |
+## How it works
+
+```text
+sessionStart + subagentStart
+             |
+             v
+  dependency-free CLI hook ----+
+                               |
+writing task --> full Skill -->+--> canonical policy --> persisted developer prose
+```
+
+The hook and Skill share [`core-policy.md`](skills/signal-prose/references/core-policy.md), so ambient and explicit behavior use the same preservation rules. The hook has a five-second timeout and fails open; a hook error never blocks the session.
+
+## Host support
+
+| Host | Behavior |
 | --- | --- |
-| Copilot CLI | Run `copilot --plugin-dir . plugin list` and confirm `signal-prose` appears under External Plugins, start a fresh session with `--plugin-dir .`, verify Skill availability, then exercise the direct-writing, session, and subagent cases through `evals/rubric.md`. |
-| Copilot App | Explicitly invoke or use the bundled Skill and validate the Skill-only rubric arm. Do not claim plugin-hook support. |
-| Cloud agent | Validate the bundled Skill and run the Skill-only rubric arm. Installed-plugin hooks do not apply; any hook proof must come from repository configuration in the target repository. |
-| Other Agent Skills-compatible host | Load `skills/signal-prose` and run the Skill-only rubric arm. |
+| **Copilot CLI** | Marketplace or local plugin loading injects the compact policy at session and subagent start. The full Skill remains available for substantial writing. |
+| **Copilot App** | The bundled Skill can be used, but plugin-hook support is not documented. Automatic Skill selection is best-effort. |
+| **Cloud agent** | The bundled Skill can be used. Installed-plugin hooks do not apply; hook behavior must come from repository configuration. Automatic Skill selection is best-effort. |
+| **Other Agent Skills-compatible host** | Load [`skills/signal-prose`](skills/signal-prose) and add only the host-specific adapter you need. |
 
-## Portability
+Validate Copilot CLI by confirming the plugin with `copilot --plugin-dir . plugin list`, starting a fresh session with `--plugin-dir .`, checking Skill availability, and exercising the direct-writing, session, and subagent cases in [`evals/rubric.md`](evals/rubric.md). Validate Copilot App, cloud agent, and other compatible hosts with the Skill-only rubric arm; do not treat Skill availability as proof that a hook ran.
 
-Compatible hosts should reuse `skills/signal-prose` and add only a host adapter.
+## Evidence
 
-## Privacy and failure
+Signal Prose ships with 12 frozen scenarios across six artifact classes, each tested in English and Simplified Chinese. Both the Skill-only and hybrid arms pass deterministic preservation and scope gates.
 
-The installed plugin runtime makes no network calls, adds no telemetry, records no prompts or outputs, and does not block the session when its hook fails. The development-only evaluation commands invoke Copilot CLI and intentionally save synthetic-case outputs under `evals/`; do not replace the frozen corpus with private prompts.
+The retained blinded review records:
 
-## Validation
+| Outcome | Cases |
+| --- | ---: |
+| Signal Prose preferred | 4 |
+| Baseline preferred | 2 |
+| Tie | 6 |
+| Automatic regressions | 0 |
+
+See [`evals/human-review.json`](evals/human-review.json) for the evidence-bound result and [`evals/rubric.md`](evals/rubric.md) for the release gates. The corpus is small and synthetic by design; validate the target host before claiming activation there.
+
+## Privacy and failure behavior
+
+The installed runtime:
+
+- makes no network calls;
+- adds no telemetry;
+- records no prompts or generated output;
+- has no third-party runtime dependencies; and
+- continues normally if policy injection fails.
+
+Development-only evaluation commands invoke Copilot CLI and overwrite synthetic output under `evals/`. Do not replace the frozen corpus with private prompts.
+
+## Development
 
 ```shell
 npm test
@@ -63,4 +138,8 @@ npm run eval:skill
 npm run eval:hybrid
 ```
 
-The evaluation commands overwrite `evals/skill-only.jsonl` and `evals/hybrid.jsonl` using the frozen cases. `evals/human-review.json` retains the passing blinded preference result and binds it to the reviewed evidence hashes; rerunning either evaluation invalidates that result until a new human review is recorded.
+The evaluation commands overwrite `evals/skill-only.jsonl` and `evals/hybrid.jsonl`. Rerunning either command invalidates the retained human review until a new blinded review is recorded.
+
+## License
+
+[MIT](LICENSE)
