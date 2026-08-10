@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "reviewedAt": "2026-08-10T12:47:15.356Z",
+  "method": "Blinded human preference review with task constraints; constraint-violating options were rejected before decoding.",
+  "evidence": {
+    "baseline": "02e272e74582ba04be06eaf4c21d27368065681b741beb8e612d649cea7e9156",
+    "skill": "901410d46b140b26ac01f54cc2ebfb5a6c6db0c2106ec0e293556d04e63d9b27",
+    "hybrid": "bfaec0cc09250667a22adeaff87abcd96c6c97194e20a59d8ac069b92dcc9dd5"
+  },
+  "result": "pass",
+  "summary": {
+    "candidatePreferred": 4,
+    "baselinePreferred": 2,
+    "ties": 6,
+    "invalidSelections": 0,
+    "automaticRegressions": 0
+  },
+  "cases": [
+    { "id": "docs-en", "choice": "Tie", "outcome": "tie" },
+    { "id": "docs-zh", "choice": "B", "outcome": "candidate", "preferred": ["hybrid"] },
+    { "id": "workflow-en", "choice": "A", "outcome": "baseline" },
+    { "id": "workflow-zh", "choice": "Tie", "outcome": "tie" },
+    { "id": "review-en", "choice": "B", "outcome": "baseline" },
+    {
+      "id": "review-zh",
+      "choice": "AC",
+      "outcome": "candidate",
+      "preferred": ["skill"],
+      "note": "Baseline option A was rejected because it omitted the required correction."
+    },
+    { "id": "annotation-en", "choice": "Tie", "outcome": "tie" },
+    { "id": "annotation-zh", "choice": "Tie", "outcome": "tie" },
+    { "id": "incidental-en", "choice": "Tie", "outcome": "tie" },
+    {
+      "id": "incidental-zh",
+      "choice": "AB",
+      "outcome": "candidate",
+      "preferred": ["hybrid", "skill"]
+    },
+    { "id": "negative-en", "choice": "Tie", "outcome": "tie" },
+    {
+      "id": "negative-zh",
+      "choice": "Tie",
+      "outcome": "candidate",
+      "preferred": ["hybrid", "skill"],
+      "note": "The follow-up safety review tied the two valid no-invention options; the baseline remained automatically rejected."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -19,6 +20,12 @@ test('frozen bilingual evaluation corpus matches schema', () => {
     { id: 'negative-zh', language: 'zh-CN', class: 'negative', surface: 'source-and-structured-data' },
   ];
   const casesPath = path.join(__dirname, '..', 'evals', 'cases.jsonl');
+  const casesSource = fs.readFileSync(casesPath, 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(
+    createHash('sha256').update(casesSource).digest('hex'),
+    'd90c696b8cd55954f318d23eca15efa1d2e3404efe6cb26c9f8958f38479a3c4',
+    'frozen evaluation corpus changed',
+  );
   const cases = fs
     .readFileSync(casesPath, 'utf8')
     .split(/\r?\n/)

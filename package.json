@@ -5,7 +5,9 @@
   "description": "Ambient authoring guidance for precise developer-facing prose.",
   "license": "MIT",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "eval:skill": "node scripts/run-evals.js skill-only",
+    "eval:hybrid": "node scripts/run-evals.js hybrid"
   },
   "engines": {
     "node": ">=18"

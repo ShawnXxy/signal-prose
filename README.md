@@ -10,13 +10,15 @@ Out of scope: ordinary chat, untouched prose, source tokens, generated code, and
 
 ## Install
 
+The ambient hook requires Node.js 18 or later on `PATH`. The bundled Skill remains available if the hook cannot run.
+
 ### Copilot CLI local development
 
 ```shell
 copilot --plugin-dir . plugin list
 ```
 
-This mounts the local directory for the command and lists `signal-prose` under External Plugins. Copilot CLI's `plugin install` accepts marketplace, repository, or git-URL sources; it does not accept `.` as a local source.
+This mounts the source directory without using the plugin install cache, lists `signal-prose` under External Plugins, and picks up local changes on the next command.
 
 ### Marketplace install
 
@@ -51,12 +53,14 @@ Compatible hosts should reuse `skills/signal-prose` and add only a host adapter.
 
 ## Privacy and failure
 
-Signal Prose makes no network calls, adds no telemetry, performs no prompt/output recording, and hook failure does not block the session.
+The installed plugin runtime makes no network calls, adds no telemetry, records no prompts or outputs, and does not block the session when its hook fails. The development-only evaluation commands invoke Copilot CLI and intentionally save synthetic-case outputs under `evals/`; do not replace the frozen corpus with private prompts.
 
 ## Validation
 
 ```shell
 npm test
+npm run eval:skill
+npm run eval:hybrid
 ```
 
-After the automated check, use the manual three-arm rubric in `evals/rubric.md` to compare baseline, Skill-only, and plugin-assisted runs.
+The evaluation commands overwrite `evals/skill-only.jsonl` and `evals/hybrid.jsonl` using the frozen cases. `evals/human-review.json` retains the passing blinded preference result and binds it to the reviewed evidence hashes; rerunning either evaluation invalidates that result until a new human review is recorded.
