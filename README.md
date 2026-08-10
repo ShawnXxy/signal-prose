@@ -19,7 +19,7 @@ AI coding agents can produce correct text that still reads like an assistant: un
 
 ## See the difference
 
-One frozen PR-description case produced this baseline:
+The frozen PR-description scenario produced this baseline:
 
 > ## Summary
 >
@@ -29,9 +29,9 @@ One frozen PR-description case produced this baseline:
 >
 > Prevents users from briefly seeing another tenant's theme after switching accounts.
 
-With Signal Prose:
+The hybrid arm produced:
 
-> Include `tenantId` in the session cache key for settings lookups. This prevents users from briefly seeing another tenant's theme after switching accounts.
+> Include tenantId in the session cache key for settings lookups. This prevents users from briefly seeing another tenant's theme after switching accounts.
 
 When required evidence is missing, Signal Prose asks instead of inventing a plausible explanation:
 
@@ -59,14 +59,12 @@ Signal Prose requires Node.js 18 or later on `PATH` for the ambient Copilot CLI 
 
 ### Copilot CLI marketplace
 
-After publishing the repository:
+Add this repository's marketplace, then install the plugin:
 
 ```shell
-copilot plugin marketplace add OWNER/REPOSITORY
+copilot plugin marketplace add ShawnXxy/signal-prose
 copilot plugin install signal-prose@signal-prose
 ```
-
-Replace `OWNER/REPOSITORY` with the published GitHub repository.
 
 ### Local development
 
@@ -90,7 +88,7 @@ sessionStart + subagentStart
 writing task --> full Skill -->+--> canonical policy --> persisted developer prose
 ```
 
-The hook and Skill share [`core-policy.md`](skills/signal-prose/references/core-policy.md), so ambient and explicit behavior use the same preservation rules. The hook has a five-second timeout and fails open; a hook error never blocks the session.
+The hook and Skill share [`core-policy.md`](skills/signal-prose/references/core-policy.md), so ambient and explicit behavior use the same preservation rules. Copilot logs and skips failures for these hook events; the configured timeout is five seconds.
 
 ## Host support
 
@@ -98,14 +96,14 @@ The hook and Skill share [`core-policy.md`](skills/signal-prose/references/core-
 | --- | --- |
 | **Copilot CLI** | Marketplace or local plugin loading injects the compact policy at session and subagent start. The full Skill remains available for substantial writing. |
 | **Copilot App** | The bundled Skill can be used, but plugin-hook support is not documented. Automatic Skill selection is best-effort. |
-| **Cloud agent** | The bundled Skill can be used. Installed-plugin hooks do not apply; hook behavior must come from repository configuration. Automatic Skill selection is best-effort. |
+| **Cloud agent** | The bundled Skill can be used. Hooks from installed plugins do not run; cloud-agent hooks require repository configuration under `.github/hooks/`. Automatic Skill selection is best-effort. |
 | **Other Agent Skills-compatible host** | Load [`skills/signal-prose`](skills/signal-prose) and add only the host-specific adapter you need. |
 
-Validate Copilot CLI by confirming the plugin with `copilot --plugin-dir . plugin list`, starting a fresh session with `--plugin-dir .`, checking Skill availability, and exercising the direct-writing, session, and subagent cases in [`evals/rubric.md`](evals/rubric.md). Validate Copilot App, cloud agent, and other compatible hosts with the Skill-only rubric arm; do not treat Skill availability as proof that a hook ran.
+Validate Copilot CLI by confirming the plugin with `copilot --plugin-dir . plugin list`, starting a fresh session with `--plugin-dir .`, checking Skill availability, and running the direct-writing, incidental-writing, and subagent activation checks in [`evals/rubric.md`](evals/rubric.md). Validate Copilot App, cloud agent, and other compatible hosts with the Skill-only rubric arm; do not treat Skill availability as proof that a hook ran.
 
 ## Evidence
 
-Signal Prose ships with 12 frozen scenarios across six artifact classes, each tested in English and Simplified Chinese. Both the Skill-only and hybrid arms pass deterministic preservation and scope gates.
+Signal Prose ships with 12 frozen scenarios across five persisted-artifact classes plus negative controls, each tested in English and Simplified Chinese. Both the Skill-only and hybrid arms pass deterministic preservation and scope gates.
 
 The retained blinded review records:
 
