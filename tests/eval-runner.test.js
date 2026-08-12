@@ -1,6 +1,5 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -12,11 +11,6 @@ const scenario = {
   prompt: 'Draft a PR description.',
   input: 'Include tenantId in the cache key.',
 };
-
-function sha256(file) {
-  const content = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-  return createHash('sha256').update(content).digest('hex');
-}
 
 test('skill-only evaluation explicitly invokes the skill', () => {
   assert.equal(
@@ -219,9 +213,19 @@ test('capture freshness includes every runtime reference file', () => {
 });
 
 for (const arm of ['skill-only', 'hybrid']) {
-  test(`${arm} evidence covers every frozen case`, () => {
+  test(`${arm} historical evidence is complete and stale against current runtime`, () => {
     const root = path.join(__dirname, '..');
     const casesPath = path.join(root, 'evals', 'cases.jsonl');
+    const skillPath = path.join(root, 'skills', 'signal-prose', 'SKILL.md');
+    const referencesDir = path.join(root, 'skills', 'signal-prose', 'references');
+    const policyPath = path.join(referencesDir, 'core-policy.md');
+    const runtimeSources = evaluation.buildRuntimeSources(skillPath, referencesDir);
+    const currentHashes = evaluation.buildCaptureHashes({
+      casesPath,
+      skillPath,
+      policyPath,
+      runtimeSources,
+    });
     const caseIds = fs
       .readFileSync(casesPath, 'utf8')
       .split(/\r?\n/)
@@ -243,9 +247,7 @@ for (const arm of ['skill-only', 'hybrid']) {
       assert.equal(record.metadata.arm, arm);
       assert.equal(record.metadata.model, 'gpt-5.4');
       assert.equal(record.metadata.effort, 'medium');
-      assert.equal(record.metadata.casesSha256, sha256(casesPath));
-      assert.match(record.metadata.skillSha256, /^[a-f0-9]{64}$/);
-      assert.match(record.metadata.policySha256, /^[a-f0-9]{64}$/);
+      assert.equal(record.metadata.casesSha256, currentHashes.casesSha256);
       assert.equal(record.metadata.skillSha256, records[0].metadata.skillSha256);
       assert.equal(record.metadata.policySha256, records[0].metadata.policySha256);
       assert.match(
@@ -255,6 +257,32 @@ for (const arm of ['skill-only', 'hybrid']) {
         ),
       );
       assert.ok(Number.isFinite(Date.parse(record.metadata.capturedAt)));
+    }
+
+    const freshness = evaluation.assessEvidenceFreshness(
+      { [arm]: records },
+      currentHashes,
+      caseIds,
+      {
+        [arm]: [
+          'casesSha256',
+          'skillSha256',
+          'policySha256',
+          'runtimeSha256',
+        ],
+      },
+    );
+    assert.equal(freshness.fresh, false);
+    assert.equal(freshness.coverage.complete, true);
+    assert.equal(freshness.mismatches.length, records.length * 3);
+    assert.deepEqual(
+      new Set(freshness.mismatches.map(({ field }) => field)),
+      new Set(['skillSha256', 'policySha256', 'runtimeSha256']),
+    );
+    for (const mismatch of freshness.mismatches) {
+      const record = records.find(({ id }) => id === mismatch.id);
+      assert.equal(mismatch.expected, currentHashes[mismatch.field]);
+      assert.equal(mismatch.actual, record.metadata[mismatch.field] ?? null);
     }
   });
 }
