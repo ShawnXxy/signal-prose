@@ -1,0 +1,66 @@
+#!/usr/bin/env node
+
+const { analyzeProse, validatePreservation } = require('../lib/prose-analysis');
+
+function parseOptions(args) {
+  const options = {};
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '--artifact') {
+      options.artifact = args[index + 1];
+      index += 1;
+    } else if (args[index] === '--language') {
+      options.language = args[index + 1];
+      index += 1;
+    } else {
+      throw new Error(`Unknown option: ${args[index]}`);
+    }
+  }
+  return options;
+}
+
+function readStdin() {
+  return new Promise((resolve, reject) => {
+    let input = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (chunk) => {
+      input += chunk;
+    });
+    process.stdin.on('end', () => resolve(input));
+    process.stdin.on('error', reject);
+  });
+}
+
+async function main() {
+  const [command, ...args] = process.argv.slice(2);
+  const input = await readStdin();
+  let report;
+
+  if (command === 'lint') {
+    report = analyzeProse(input, parseOptions(args));
+  } else if (command === 'preserve') {
+    if (args.length > 0) {
+      throw new Error('The preserve command does not accept options.');
+    }
+    const request = JSON.parse(input);
+    if (typeof request.source !== 'string' || typeof request.output !== 'string') {
+      throw new Error('Preservation input must contain string source and output fields.');
+    }
+    report = validatePreservation(request.source, request.output, {
+      protected: request.protected,
+    });
+  } else {
+    throw new Error('Usage: prose-check.js <lint|preserve>');
+  }
+
+  process.stdout.write(`${JSON.stringify(report)}\n`);
+  process.exitCode = report.issues.length > 0 ? 1 : 0;
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 2;
+  });
+}
+
+module.exports = { main, parseOptions };

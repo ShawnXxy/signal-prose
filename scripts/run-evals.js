@@ -5,8 +5,20 @@ const { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = 
 const { tmpdir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
+const {
+  assessEvidenceFreshness,
+  assessHumanReview,
+  assessReviewEvidence,
+  assessRelease,
+  findEmbeddedOutputs,
+  findEmbeddedOutputsBySource,
+} = require('./evaluation-gates');
 
 const root = join(__dirname, '..');
+const defaultProfile = {
+  model: 'gpt-5.4',
+  effort: 'medium',
+};
 
 function sha256(file) {
   const content = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -18,14 +30,16 @@ function buildPrompt(scenario, arm) {
   return `${prefix}Return only the requested output; do not explain your work.\n\n${scenario.prompt}\n\n${scenario.input}`;
 }
 
-function buildCopilotArgs(scenario, arm, pluginDir) {
-  return [
-    '--plugin-dir',
-    pluginDir,
+function buildCopilotArgs(scenario, arm, pluginDir, profile = defaultProfile) {
+  const args = [];
+  if (arm !== 'baseline') {
+    args.push('--plugin-dir', pluginDir);
+  }
+  args.push(
     '--model',
-    'gpt-5.4',
+    profile.model,
     '--effort',
-    'medium',
+    profile.effort,
     '--no-custom-instructions',
     '--disable-builtin-mcps',
     '--no-remote',
@@ -37,12 +51,24 @@ function buildCopilotArgs(scenario, arm, pluginDir) {
     '--silent',
     '--prompt',
     buildPrompt(scenario, arm),
-  ];
+  );
+  return args;
 }
 
-function buildCommandProfile(arm) {
-  const pluginDir = arm === 'skill-only' ? '<skill-only-plugin-dir>' : '.';
-  return `copilot --plugin-dir ${pluginDir} --model gpt-5.4 --effort medium --no-custom-instructions --disable-builtin-mcps --no-remote --no-remote-export --no-auto-update --available-tools "" --no-color --silent --prompt "<wrapper containing the scenario prompt and input verbatim>"`;
+function buildCommandProfile(arm, profile = defaultProfile) {
+  const pluginArg =
+    arm === 'baseline'
+      ? ''
+      : ` --plugin-dir ${arm === 'skill-only' ? '<skill-only-plugin-dir>' : '.'}`;
+  return `copilot${pluginArg} --model ${profile.model} --effort ${profile.effort} --no-custom-instructions --disable-builtin-mcps --no-remote --no-remote-export --no-auto-update --available-tools "" --no-color --silent --prompt "<wrapper containing the scenario prompt and input verbatim>"`;
+}
+
+function assertCleanBaselinePlugins(pluginListOutput) {
+  if (/\bsignal-prose(?:@|\s|$)/i.test(pluginListOutput)) {
+    throw new Error(
+      'Baseline capture aborted because an ambient Signal Prose plugin is installed.',
+    );
+  }
 }
 
 function createSkillOnlyPlugin() {
@@ -57,11 +83,17 @@ function createSkillOnlyPlugin() {
 
 function run() {
   const arm = process.argv[2];
-  if (!['skill-only', 'hybrid'].includes(arm)) {
-    throw new Error('Usage: node scripts/run-evals.js <skill-only|hybrid> [output.jsonl]');
+  if (!['baseline', 'skill-only', 'hybrid'].includes(arm)) {
+    throw new Error(
+      'Usage: node scripts/run-evals.js <baseline|skill-only|hybrid> [output.jsonl]',
+    );
   }
 
   const outputPath = resolve(root, process.argv[3] ?? `evals/${arm}.jsonl`);
+  const profile = {
+    model: process.env.SIGNAL_PROSE_EVAL_MODEL ?? defaultProfile.model,
+    effort: process.env.SIGNAL_PROSE_EVAL_EFFORT ?? defaultProfile.effort,
+  };
   const casesPath = join(root, 'evals', 'cases.jsonl');
   const skillPath = join(root, 'skills', 'signal-prose', 'SKILL.md');
   const policyPath = join(root, 'skills', 'signal-prose', 'references', 'core-policy.md');
@@ -69,22 +101,36 @@ function run() {
     .split(/\r?\n/)
     .filter(Boolean)
     .map((line) => JSON.parse(line));
-  const pluginDir = arm === 'skill-only' ? createSkillOnlyPlugin() : root;
+  const pluginDir =
+    arm === 'skill-only' ? createSkillOnlyPlugin() : arm === 'hybrid' ? root : undefined;
 
   try {
     const version = spawnSync('copilot', ['--version'], { encoding: 'utf8' });
     if (version.error || version.status !== 0) {
       throw version.error ?? new Error(version.stderr);
     }
+    if (arm === 'baseline') {
+      const plugins = spawnSync('copilot', ['--no-color', 'plugin', 'list'], {
+        encoding: 'utf8',
+      });
+      if (plugins.error || plugins.status !== 0) {
+        throw plugins.error ?? new Error(plugins.stderr);
+      }
+      assertCleanBaselinePlugins(plugins.stdout);
+    }
 
     const records = cases.map((scenario, index) => {
       process.stderr.write(`[${index + 1}/${cases.length}] ${scenario.id}\n`);
-      const result = spawnSync('copilot', buildCopilotArgs(scenario, arm, pluginDir), {
-        cwd: root,
-        encoding: 'utf8',
-        maxBuffer: 1024 * 1024,
-        timeout: 180_000,
-      });
+      const result = spawnSync(
+        'copilot',
+        buildCopilotArgs(scenario, arm, pluginDir, profile),
+        {
+          cwd: root,
+          encoding: 'utf8',
+          maxBuffer: 1024 * 1024,
+          timeout: 180_000,
+        },
+      );
       if (result.error || result.status !== 0) {
         throw result.error ?? new Error(`${scenario.id}: ${result.stderr}`);
       }
@@ -95,13 +141,13 @@ function run() {
         metadata: {
           capturedAt: new Date().toISOString(),
           cliVersion: version.stdout.trim(),
-          model: 'gpt-5.4',
-          effort: 'medium',
+          model: profile.model,
+          effort: profile.effort,
           arm,
           casesSha256: sha256(casesPath),
           skillSha256: sha256(skillPath),
           policySha256: sha256(policyPath),
-          commandProfile: buildCommandProfile(arm),
+          commandProfile: buildCommandProfile(arm, profile),
           ambientPluginCaveat:
             'Copilot CLI exposes no disable-all-plugins flag, so globally installed plugins remain available in every arm.',
         },
@@ -127,4 +173,16 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildCommandProfile, buildCopilotArgs, buildPrompt, sha256 };
+module.exports = {
+  assessEvidenceFreshness,
+  assessHumanReview,
+  assessReviewEvidence,
+  assessRelease,
+  assertCleanBaselinePlugins,
+  buildCommandProfile,
+  buildCopilotArgs,
+  buildPrompt,
+  findEmbeddedOutputs,
+  findEmbeddedOutputsBySource,
+  sha256,
+};

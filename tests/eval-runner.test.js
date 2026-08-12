@@ -4,7 +4,8 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { buildCopilotArgs, buildPrompt } = require('../scripts/run-evals');
+const evaluation = require('../scripts/run-evals');
+const { buildCopilotArgs, buildPrompt } = evaluation;
 
 const scenario = {
   prompt: 'Draft a PR description.',
@@ -52,18 +53,68 @@ test('evaluation uses the frozen model profile and mounted plugin', () => {
   ]);
 });
 
+test('evaluation profile can select another model and effort', () => {
+  assert.deepEqual(
+    buildCopilotArgs(scenario, 'hybrid', 'plugin-root', {
+      model: 'gpt-5.6-sol',
+      effort: 'high',
+    }),
+    [
+      '--plugin-dir',
+      'plugin-root',
+      '--model',
+      'gpt-5.6-sol',
+      '--effort',
+      'high',
+      '--no-custom-instructions',
+      '--disable-builtin-mcps',
+      '--no-remote',
+      '--no-remote-export',
+      '--no-auto-update',
+      '--available-tools',
+      '',
+      '--no-color',
+      '--silent',
+      '--prompt',
+      buildPrompt(scenario, 'hybrid'),
+    ],
+  );
+});
+
+test('baseline evaluation does not mount the Signal Prose plugin', () => {
+  const args = buildCopilotArgs(scenario, 'baseline', undefined, {
+    model: 'gpt-5.4',
+    effort: 'medium',
+  });
+
+  assert.equal(args.includes('--plugin-dir'), false);
+  assert.equal(args.includes('signal-prose'), false);
+});
+
+test('baseline preflight rejects an ambient Signal Prose installation', () => {
+  assert.equal(typeof evaluation.assertCleanBaselinePlugins, 'function');
+
+  assert.throws(
+    () =>
+      evaluation.assertCleanBaselinePlugins(
+        'Installed plugins:\n  • signal-prose@signal-prose (v1.0.0)\n  • unrelated-plugin (v2.0.0)',
+      ),
+    /ambient Signal Prose plugin/i,
+  );
+});
+
+test('baseline preflight accepts plugin inventory without Signal Prose', () => {
+  assert.equal(typeof evaluation.assertCleanBaselinePlugins, 'function');
+
+  assert.doesNotThrow(() =>
+    evaluation.assertCleanBaselinePlugins('Installed plugins:\n- unrelated-plugin 2.0.0'),
+  );
+});
+
 for (const arm of ['skill-only', 'hybrid']) {
   test(`${arm} evidence covers every frozen case`, () => {
     const root = path.join(__dirname, '..');
     const casesPath = path.join(root, 'evals', 'cases.jsonl');
-    const skillPath = path.join(root, 'skills', 'signal-prose', 'SKILL.md');
-    const policyPath = path.join(
-      root,
-      'skills',
-      'signal-prose',
-      'references',
-      'core-policy.md',
-    );
     const caseIds = fs
       .readFileSync(casesPath, 'utf8')
       .split(/\r?\n/)
@@ -86,8 +137,10 @@ for (const arm of ['skill-only', 'hybrid']) {
       assert.equal(record.metadata.model, 'gpt-5.4');
       assert.equal(record.metadata.effort, 'medium');
       assert.equal(record.metadata.casesSha256, sha256(casesPath));
-      assert.equal(record.metadata.skillSha256, sha256(skillPath));
-      assert.equal(record.metadata.policySha256, sha256(policyPath));
+      assert.match(record.metadata.skillSha256, /^[a-f0-9]{64}$/);
+      assert.match(record.metadata.policySha256, /^[a-f0-9]{64}$/);
+      assert.equal(record.metadata.skillSha256, records[0].metadata.skillSha256);
+      assert.equal(record.metadata.policySha256, records[0].metadata.policySha256);
       assert.match(
         record.metadata.commandProfile,
         new RegExp(

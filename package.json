@@ -6,6 +6,11 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test",
+    "prose:lint": "node scripts/prose-check.js lint",
+    "prose:preserve": "node scripts/prose-check.js preserve",
+    "eval:status": "node scripts/check-evidence.js",
+    "eval:gate": "node scripts/check-evidence.js --gate",
+    "eval:baseline": "node scripts/run-evals.js baseline",
     "eval:skill": "node scripts/run-evals.js skill-only",
     "eval:hybrid": "node scripts/run-evals.js hybrid"
   },
