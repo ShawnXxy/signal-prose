@@ -11,7 +11,7 @@ const {
   writeFileSync,
 } = require('node:fs');
 const { tmpdir } = require('node:os');
-const { dirname, join, resolve } = require('node:path');
+const { dirname, extname, isAbsolute, join, relative, resolve, sep } = require('node:path');
 const { spawnSync } = require('node:child_process');
 const {
   assessEvidenceFreshness,
@@ -27,9 +27,29 @@ const defaultProfile = {
   model: 'gpt-5.4',
   effort: 'medium',
 };
+const EVALUATION_ARMS = new Set(['baseline', 'skill-only', 'hybrid']);
+const PROTECTED_EVAL_INPUTS = new Set(['cases.jsonl', 'generalization-cases.jsonl']);
 const RUNTIME_MANIFEST_VERSION = 'signal-prose-runtime-sources-v1';
 
+function validateProfile(profile) {
+  if (
+    !profile ||
+    typeof profile !== 'object' ||
+    typeof profile.model !== 'string' ||
+    typeof profile.effort !== 'string' ||
+    profile.model.trim().length === 0 ||
+    profile.effort.trim().length === 0
+  ) {
+    throw new Error('Evaluation profile must contain non-empty model and effort strings.');
+  }
+  return {
+    model: profile.model.trim(),
+    effort: profile.effort.trim(),
+  };
+}
+
 function resolveProfile(env = process.env, defaults = defaultProfile) {
+  const normalizedDefaults = validateProfile(defaults);
   const valueOrDefault = (value, fallback) => {
     if (typeof value !== 'string') {
       return fallback;
@@ -38,8 +58,8 @@ function resolveProfile(env = process.env, defaults = defaultProfile) {
   };
 
   return {
-    model: valueOrDefault(env.SIGNAL_PROSE_EVAL_MODEL, defaults.model),
-    effort: valueOrDefault(env.SIGNAL_PROSE_EVAL_EFFORT, defaults.effort),
+    model: valueOrDefault(env?.SIGNAL_PROSE_EVAL_MODEL, normalizedDefaults.model),
+    effort: valueOrDefault(env?.SIGNAL_PROSE_EVAL_EFFORT, normalizedDefaults.effort),
   };
 }
 
@@ -133,21 +153,78 @@ function buildCaptureHashes({ casesPath, skillPath, policyPath, runtimeSources }
   return hashes;
 }
 
-function buildPrompt(scenario, arm) {
+function validateEvaluationArm(arm) {
+  if (!EVALUATION_ARMS.has(arm)) {
+    throw new Error(`Invalid evaluation arm: ${arm}`);
+  }
+  return arm;
+}
+
+function validateScenario(scenario) {
+  if (
+    !scenario ||
+    typeof scenario !== 'object' ||
+    ['id', 'prompt', 'input'].some(
+      (field) =>
+        typeof scenario[field] !== 'string' || scenario[field].trim().length === 0,
+    )
+  ) {
+    throw new Error(
+      'Evaluation scenario must contain non-empty id, prompt, and input strings.',
+    );
+  }
+  return {
+    ...scenario,
+    id: scenario.id.trim(),
+  };
+}
+
+function validatePluginDir(arm, pluginDir) {
+  if (arm === 'baseline') {
+    if (pluginDir !== undefined && pluginDir !== null) {
+      throw new Error('Baseline evaluation must not use a plugin directory.');
+    }
+    return undefined;
+  }
+  if (typeof pluginDir !== 'string' || pluginDir.trim().length === 0) {
+    throw new Error(`${arm} evaluation requires a non-empty plugin directory.`);
+  }
+  return pluginDir.trim();
+}
+
+function formatPrompt(scenario, arm) {
   const prefix = arm === 'skill-only' ? 'Use the /signal-prose skill. ' : '';
   return `${prefix}Return only the requested output; do not explain your work.\n\n${scenario.prompt}\n\n${scenario.input}`;
 }
 
-function buildCopilotArgs(scenario, arm, pluginDir, profile = defaultProfile) {
+function formatCommandProfile(arm, profile) {
+  const pluginArg =
+    arm === 'baseline'
+      ? ''
+      : ` --plugin-dir <${arm === 'skill-only' ? 'skill-only' : 'hybrid'}-plugin-dir>`;
+  return `copilot${pluginArg} --model ${profile.model} --effort ${profile.effort} --no-custom-instructions --disable-builtin-mcps --no-remote --no-remote-export --no-auto-update --available-tools "" --no-color --silent --prompt "<wrapper containing the scenario prompt and input verbatim>"`;
+}
+
+function buildCommandSpec({
+  scenario,
+  arm,
+  pluginDir,
+  profile = defaultProfile,
+}) {
+  const validatedArm = validateEvaluationArm(arm);
+  const validatedScenario = validateScenario(scenario);
+  const validatedProfile = validateProfile(profile);
+  const validatedPluginDir = validatePluginDir(validatedArm, pluginDir);
+  const prompt = formatPrompt(validatedScenario, validatedArm);
   const args = [];
-  if (arm !== 'baseline') {
-    args.push('--plugin-dir', pluginDir);
+  if (validatedPluginDir) {
+    args.push('--plugin-dir', validatedPluginDir);
   }
   args.push(
     '--model',
-    profile.model,
+    validatedProfile.model,
     '--effort',
-    profile.effort,
+    validatedProfile.effort,
     '--no-custom-instructions',
     '--disable-builtin-mcps',
     '--no-remote',
@@ -158,17 +235,29 @@ function buildCopilotArgs(scenario, arm, pluginDir, profile = defaultProfile) {
     '--no-color',
     '--silent',
     '--prompt',
-    buildPrompt(scenario, arm),
+    prompt,
   );
-  return args;
+  return {
+    arm: validatedArm,
+    scenario: validatedScenario,
+    profile: validatedProfile,
+    pluginDir: validatedPluginDir,
+    args,
+    commandProfile: formatCommandProfile(validatedArm, validatedProfile),
+  };
+}
+
+function buildPrompt(scenario, arm) {
+  const validatedArm = validateEvaluationArm(arm);
+  return formatPrompt(validateScenario(scenario), validatedArm);
+}
+
+function buildCopilotArgs(scenario, arm, pluginDir, profile = defaultProfile) {
+  return buildCommandSpec({ scenario, arm, pluginDir, profile }).args;
 }
 
 function buildCommandProfile(arm, profile = defaultProfile) {
-  const pluginArg =
-    arm === 'baseline'
-      ? ''
-      : ` --plugin-dir ${arm === 'skill-only' ? '<skill-only-plugin-dir>' : '.'}`;
-  return `copilot${pluginArg} --model ${profile.model} --effort ${profile.effort} --no-custom-instructions --disable-builtin-mcps --no-remote --no-remote-export --no-auto-update --available-tools "" --no-color --silent --prompt "<wrapper containing the scenario prompt and input verbatim>"`;
+  return formatCommandProfile(validateEvaluationArm(arm), validateProfile(profile));
 }
 
 function assertCleanBaselinePlugins(pluginListOutput) {
@@ -179,25 +268,63 @@ function assertCleanBaselinePlugins(pluginListOutput) {
   }
 }
 
-function createSkillOnlyPlugin() {
-  const pluginDir = mkdtempSync(join(tmpdir(), 'signal-prose-skill-only-'));
-  cpSync(join(root, 'skills'), join(pluginDir, 'skills'), { recursive: true });
-  writeFileSync(
-    join(pluginDir, 'plugin.json'),
-    JSON.stringify({ name: 'signal-prose-skill-only', skills: 'skills/' }),
-  );
-  return pluginDir;
+function createSkillOnlyPlugin(sourceRoot = root, tempParent = tmpdir()) {
+  let pluginDir;
+  try {
+    pluginDir = mkdtempSync(join(tempParent, 'signal-prose-skill-only-'));
+    cpSync(join(sourceRoot, 'skills'), join(pluginDir, 'skills'), { recursive: true });
+    writeFileSync(
+      join(pluginDir, 'plugin.json'),
+      JSON.stringify({ name: 'signal-prose-skill-only', skills: 'skills/' }),
+    );
+    return pluginDir;
+  } catch (error) {
+    if (pluginDir) {
+      rmSync(pluginDir, { recursive: true, force: true });
+    }
+    const wrapped = new Error(`Failed to create skill-only plugin: ${error.message}`);
+    wrapped.cause = error;
+    throw wrapped;
+  }
+}
+
+function resolveEvalOutputPath(repoRoot, arm, outputArg) {
+  validateEvaluationArm(arm);
+  if (typeof repoRoot !== 'string' || repoRoot.trim().length === 0) {
+    throw new Error('Repository root must be a non-empty path.');
+  }
+  const evalsRoot = resolve(repoRoot, 'evals');
+  const outputPath =
+    outputArg === undefined
+      ? join(evalsRoot, `${arm}.jsonl`)
+      : typeof outputArg === 'string' && outputArg.trim().length > 0
+        ? resolve(repoRoot, outputArg)
+        : '';
+  const relativePath = outputPath ? relative(evalsRoot, outputPath) : '';
+  if (
+    !relativePath ||
+    relativePath === '..' ||
+    relativePath.startsWith(`..${sep}`) ||
+    isAbsolute(relativePath) ||
+    extname(outputPath).toLowerCase() !== '.jsonl' ||
+    PROTECTED_EVAL_INPUTS.has(relativePath.toLowerCase())
+  ) {
+    throw new Error(
+      'Evaluation output must be a non-source .jsonl file inside the evals directory.',
+    );
+  }
+  return outputPath;
 }
 
 function run() {
   const arm = process.argv[2];
-  if (!['baseline', 'skill-only', 'hybrid'].includes(arm)) {
+  if (!EVALUATION_ARMS.has(arm)) {
     throw new Error(
       'Usage: node scripts/run-evals.js <baseline|skill-only|hybrid> [output.jsonl]',
     );
   }
 
-  const outputPath = resolve(root, process.argv[3] ?? `evals/${arm}.jsonl`);
+  const outputPath = resolveEvalOutputPath(root, arm, process.argv[3]);
   const profile = resolveProfile();
   const casesPath = join(root, 'evals', 'cases.jsonl');
   const skillPath = join(root, 'skills', 'signal-prose', 'SKILL.md');
@@ -213,9 +340,12 @@ function run() {
   const cases = readFileSync(casesPath, 'utf8')
     .split(/\r?\n/)
     .filter(Boolean)
-    .map((line) => JSON.parse(line));
+    .map((line) => validateScenario(JSON.parse(line)));
   const pluginDir =
     arm === 'skill-only' ? createSkillOnlyPlugin() : arm === 'hybrid' ? root : undefined;
+  const commandSpecs = cases.map((scenario) =>
+    buildCommandSpec({ scenario, arm, pluginDir, profile }),
+  );
 
   try {
     const version = spawnSync('copilot', ['--version'], { encoding: 'utf8' });
@@ -232,11 +362,13 @@ function run() {
       assertCleanBaselinePlugins(plugins.stdout);
     }
 
-    const records = cases.map((scenario, index) => {
-      process.stderr.write(`[${index + 1}/${cases.length}] ${scenario.id}\n`);
+    const records = commandSpecs.map((commandSpec, index) => {
+      process.stderr.write(
+        `[${index + 1}/${commandSpecs.length}] ${commandSpec.scenario.id}\n`,
+      );
       const result = spawnSync(
         'copilot',
-        buildCopilotArgs(scenario, arm, pluginDir, profile),
+        commandSpec.args,
         {
           cwd: root,
           encoding: 'utf8',
@@ -245,20 +377,23 @@ function run() {
         },
       );
       if (result.error || result.status !== 0) {
-        throw result.error ?? new Error(`${scenario.id}: ${result.stderr}`);
+        throw (
+          result.error ??
+          new Error(`${commandSpec.scenario.id}: ${result.stderr}`)
+        );
       }
 
       return {
-        id: scenario.id,
+        id: commandSpec.scenario.id,
         rawOutput: result.stdout,
         metadata: {
           capturedAt: new Date().toISOString(),
           cliVersion: version.stdout.trim(),
-          model: profile.model,
-          effort: profile.effort,
-          arm,
+          model: commandSpec.profile.model,
+          effort: commandSpec.profile.effort,
+          arm: commandSpec.arm,
           ...captureHashes,
-          commandProfile: buildCommandProfile(arm, profile),
+          commandProfile: commandSpec.commandProfile,
           ambientPluginCaveat:
             'Copilot CLI exposes no disable-all-plugins flag, so globally installed plugins remain available in every arm.',
         },
@@ -290,13 +425,16 @@ module.exports = {
   assessReviewEvidence,
   assessRelease,
   assertCleanBaselinePlugins,
+  buildCommandSpec,
   buildCaptureHashes,
   buildCommandProfile,
   buildCopilotArgs,
   buildPrompt,
   buildRuntimeSources,
+  createSkillOnlyPlugin,
   findEmbeddedOutputs,
   findEmbeddedOutputsBySource,
+  resolveEvalOutputPath,
   resolveProfile,
   sha256,
   sha256RuntimeSources,

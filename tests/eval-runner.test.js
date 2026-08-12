@@ -8,6 +8,7 @@ const evaluation = require('../scripts/run-evals');
 const { buildCopilotArgs, buildPrompt } = evaluation;
 
 const scenario = {
+  id: 'workflow-en',
   prompt: 'Draft a PR description.',
   input: 'Include tenantId in the cache key.',
 };
@@ -116,6 +117,153 @@ test('baseline evaluation does not mount the Signal Prose plugin', () => {
 
   assert.equal(args.includes('--plugin-dir'), false);
   assert.equal(args.includes('signal-prose'), false);
+});
+
+test('evaluation builders reject invalid arms and plugin mount contracts', () => {
+  for (const build of [
+    () => buildPrompt(scenario, 'typo'),
+    () => buildCopilotArgs(scenario, 'typo', 'plugin-root'),
+  ]) {
+    assert.throws(build, /Invalid evaluation arm: typo/);
+  }
+
+  for (const arm of ['skill-only', 'hybrid']) {
+    for (const pluginDir of [undefined, null, '', '   ']) {
+      assert.throws(
+        () => buildCopilotArgs(scenario, arm, pluginDir),
+        new RegExp(`${arm} evaluation requires a non-empty plugin directory`),
+      );
+    }
+  }
+
+  assert.throws(
+    () => buildCopilotArgs(scenario, 'baseline', 'plugin-root'),
+    /baseline evaluation must not use a plugin directory/i,
+  );
+});
+
+test('evaluation builders reject malformed scenarios', () => {
+  for (const invalidScenario of [
+    null,
+    {},
+    { id: '', prompt: 'Prompt', input: 'Input' },
+    { id: 'case', prompt: '', input: 'Input' },
+    { id: 'case', prompt: '   ', input: 'Input' },
+    { id: 'case', prompt: 'Prompt', input: '' },
+    { id: 'case', prompt: 'Prompt', input: '   ' },
+  ]) {
+    assert.throws(
+      () => buildCopilotArgs(invalidScenario, 'hybrid', 'plugin-root'),
+      /scenario must contain non-empty id, prompt, and input strings/i,
+    );
+  }
+});
+
+test('evaluation builders reject malformed profiles without enumerating values', () => {
+  for (const profile of [
+    null,
+    {},
+    { model: '', effort: 'medium' },
+    { model: 'gpt-5.4', effort: '' },
+    { model: '   ', effort: 'medium' },
+    { model: 'gpt-5.4', effort: '   ' },
+  ]) {
+    assert.throws(
+      () => buildCopilotArgs(scenario, 'hybrid', 'plugin-root', profile),
+      /profile must contain non-empty model and effort strings/i,
+    );
+  }
+
+  assert.doesNotThrow(() =>
+    buildCopilotArgs(scenario, 'hybrid', 'plugin-root', {
+      model: 'custom-model',
+      effort: 'future-effort',
+    }),
+  );
+});
+
+test('command args and recorded profile share one validated specification', () => {
+  assert.equal(typeof evaluation.buildCommandSpec, 'function');
+
+  const spec = evaluation.buildCommandSpec({
+    scenario,
+    arm: 'hybrid',
+    pluginDir: 'custom-plugin-root',
+    profile: { model: ' custom-model ', effort: ' future-effort ' },
+  });
+
+  assert.deepEqual(spec.profile, {
+    model: 'custom-model',
+    effort: 'future-effort',
+  });
+  assert.deepEqual(spec.args.slice(0, 6), [
+    '--plugin-dir',
+    'custom-plugin-root',
+    '--model',
+    'custom-model',
+    '--effort',
+    'future-effort',
+  ]);
+  assert.match(spec.commandProfile, /--plugin-dir <hybrid-plugin-dir>/);
+  assert.match(spec.commandProfile, /--model custom-model --effort future-effort/);
+});
+
+test('evaluation output paths stay inside the evals directory', () => {
+  assert.equal(typeof evaluation.resolveEvalOutputPath, 'function');
+
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-output-'));
+  try {
+    assert.equal(
+      evaluation.resolveEvalOutputPath(repoRoot, 'hybrid'),
+      path.join(repoRoot, 'evals', 'hybrid.jsonl'),
+    );
+    for (const output of [
+      'evals/baseline.jsonl',
+      'evals/skill-only.jsonl',
+      'evals/hybrid.jsonl',
+      'evals/custom.jsonl',
+    ]) {
+      assert.equal(
+        evaluation.resolveEvalOutputPath(repoRoot, 'hybrid', output),
+        path.join(repoRoot, output),
+      );
+    }
+    for (const output of [
+      '../outside.jsonl',
+      'outside.jsonl',
+      'evals/not-json.txt',
+      'evals/cases.jsonl',
+      'evals/generalization-cases.jsonl',
+      'skills/signal-prose/SKILL.md',
+      path.join(os.tmpdir(), 'outside.jsonl'),
+    ]) {
+      assert.throws(
+        () => evaluation.resolveEvalOutputPath(repoRoot, 'hybrid', output),
+        /output must be a non-source \.jsonl file inside the evals directory/i,
+      );
+    }
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test('skill-only plugin setup removes a partial temporary directory on failure', () => {
+  assert.equal(typeof evaluation.createSkillOnlyPlugin, 'function');
+
+  const tempParent = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-plugin-parent-'));
+  try {
+    assert.throws(
+      () =>
+        evaluation.createSkillOnlyPlugin(
+          path.join(tempParent, 'missing-source'),
+          tempParent,
+        ),
+      /failed to create skill-only plugin/i,
+    );
+    assert.deepEqual(fs.readdirSync(tempParent), []);
+  } finally {
+    fs.rmSync(tempParent, { recursive: true, force: true });
+  }
 });
 
 test('baseline preflight rejects an ambient Signal Prose installation', () => {
