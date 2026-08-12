@@ -62,6 +62,45 @@ test('human review gate passes aggregate and grouped non-regressions', () => {
   });
 });
 
+test('human review gate rejects malformed and inconsistent summary counts', () => {
+  const result = evaluation.assessHumanReview(
+    {
+      summary: {
+        candidatePreferred: 99,
+        baselinePreferred: 0,
+        ties: 2,
+        automaticRegressions: '0',
+        invalidSelections: 0,
+      },
+      cases: [
+        { id: 'docs-en', outcome: 'candidate' },
+        { id: 'docs-zh', outcome: 'tie' },
+        { id: 'workflow-en', outcome: 'tie' },
+        { id: 'workflow-zh', outcome: 'candidate' },
+      ],
+    },
+    scenarios,
+  );
+
+  assert.equal(result.pass, false);
+  assert.equal(result.summaryValid, false);
+  assert.deepEqual(
+    result.summaryIssues.map(({ field }) => field),
+    ['automaticRegressions', 'candidatePreferred'],
+  );
+  assert.deepEqual(
+    evaluation.assessRelease({
+      freshness: { fresh: true, mismatches: [] },
+      review: result,
+      embeddedOutputs: [],
+    }),
+    {
+      releaseReady: false,
+      reasons: ['invalid-review-summary'],
+    },
+  );
+});
+
 test('human review gate rejects missing scenario coverage', () => {
   const result = evaluation.assessHumanReview(
     {

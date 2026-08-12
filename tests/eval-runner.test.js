@@ -141,6 +141,51 @@ test('capture hashes map to the cases, Skill, and policy source files', () => {
   }
 });
 
+test('capture freshness includes every runtime reference file', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-runtime-hash-'));
+  const casesPath = path.join(tempRoot, 'cases');
+  const skillPath = path.join(tempRoot, 'skill');
+  const policyPath = path.join(tempRoot, 'policy');
+  const patternsPath = path.join(tempRoot, 'patterns');
+  fs.writeFileSync(casesPath, 'cases');
+  fs.writeFileSync(skillPath, 'skill');
+  fs.writeFileSync(policyPath, 'policy');
+  fs.writeFileSync(patternsPath, 'patterns-v1');
+  const runtimeSources = [
+    { name: 'SKILL.md', path: skillPath },
+    { name: 'references/core-policy.md', path: policyPath },
+    { name: 'references/patterns-en.md', path: patternsPath },
+  ];
+
+  try {
+    const first = evaluation.buildCaptureHashes({
+      casesPath,
+      skillPath,
+      policyPath,
+      runtimeSources,
+    });
+    const reordered = evaluation.buildCaptureHashes({
+      casesPath,
+      skillPath,
+      policyPath,
+      runtimeSources: [...runtimeSources].reverse(),
+    });
+    fs.writeFileSync(patternsPath, 'patterns-v2');
+    const changed = evaluation.buildCaptureHashes({
+      casesPath,
+      skillPath,
+      policyPath,
+      runtimeSources,
+    });
+
+    assert.match(first.runtimeSha256, /^[a-f0-9]{64}$/);
+    assert.equal(reordered.runtimeSha256, first.runtimeSha256);
+    assert.notEqual(changed.runtimeSha256, first.runtimeSha256);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 for (const arm of ['skill-only', 'hybrid']) {
   test(`${arm} evidence covers every frozen case`, () => {
     const root = path.join(__dirname, '..');

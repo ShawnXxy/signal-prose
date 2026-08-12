@@ -134,7 +134,7 @@ The retained blinded review under the original aggregate gate records:
 | Tie | 6 |
 | Automatic regressions | 0 |
 
-The stricter category-aware gate rejects this retained review because `workflow-prose` and English each regress against baseline. The current Skill and policy also differ from the retained capture hashes, so this evidence is historical rather than release-ready. Run `npm run eval:status` for the machine-readable reasons; `npm run eval:gate` exits nonzero until fresh candidate captures and a new blinded review satisfy every gate.
+The stricter category-aware gate rejects this retained review because `workflow-prose` and English each regress against baseline. The current runtime Skill and reference set also differ from the retained capture hashes, so this evidence is historical rather than release-ready. Run `npm run eval:status` for the machine-readable reasons; `npm run eval:gate` exits nonzero until fresh candidate captures and a new blinded review satisfy every gate.
 
 See [`evals/human-review.json`](evals/human-review.json), [`evals/rubric.md`](evals/rubric.md), and [`evals/generalization-cases.jsonl`](evals/generalization-cases.jsonl). The corpus remains small and synthetic; validate the target host before claiming activation there.
 

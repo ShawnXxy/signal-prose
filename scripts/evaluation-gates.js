@@ -77,9 +77,38 @@ function assessHumanReview(review, scenarios) {
     }
   }
 
-  const automaticRegressions = review.summary?.automaticRegressions ?? 0;
-  const invalidSelections = review.summary?.invalidSelections ?? 0;
+  const summaryIssues = [];
+  for (const field of ['automaticRegressions', 'invalidSelections']) {
+    const value = review.summary?.[field];
+    if (!Number.isInteger(value) || value < 0) {
+      summaryIssues.push({
+        field,
+        expected: 'non-negative integer',
+        actual: value ?? null,
+      });
+    }
+  }
+  for (const field of ['candidatePreferred', 'baselinePreferred', 'ties']) {
+    if (
+      Object.prototype.hasOwnProperty.call(review.summary ?? {}, field) &&
+      review.summary[field] !== overall[field]
+    ) {
+      summaryIssues.push({
+        field,
+        expected: overall[field],
+        actual: review.summary[field],
+      });
+    }
+  }
+  const summaryValid = summaryIssues.length === 0;
+  const automaticRegressions = Number.isInteger(review.summary?.automaticRegressions)
+    ? review.summary.automaticRegressions
+    : null;
+  const invalidSelections = Number.isInteger(review.summary?.invalidSelections)
+    ? review.summary.invalidSelections
+    : null;
   const pass =
+    summaryValid &&
     automaticRegressions === 0 &&
     invalidSelections === 0 &&
     coverage.complete &&
@@ -88,6 +117,8 @@ function assessHumanReview(review, scenarios) {
 
   return {
     pass,
+    summaryValid,
+    summaryIssues,
     coverage,
     overall,
     regressions,
@@ -113,7 +144,7 @@ function assessReviewEvidence(recorded, expected) {
   };
 }
 
-function assessEvidenceFreshness(recordsByArm, expected, expectedIds) {
+function assessEvidenceFreshness(recordsByArm, expected, expectedIds, fieldsByArm) {
   const mismatches = [];
   const coverage = {
     complete: true,
@@ -141,7 +172,12 @@ function assessEvidenceFreshness(recordsByArm, expected, expectedIds) {
     }
 
     for (const record of records) {
-      for (const field of ['casesSha256', 'skillSha256', 'policySha256']) {
+      const fields = fieldsByArm?.[arm] ?? [
+        'casesSha256',
+        'skillSha256',
+        'policySha256',
+      ];
+      for (const field of fields) {
         const actual = record.metadata?.[field] ?? null;
         if (actual !== expected[field]) {
           mismatches.push({
@@ -204,6 +240,9 @@ function assessRelease({
   if (embeddedOutputs.length > 0) {
     reasons.push('fixture-leakage');
   }
+  if (review.summaryValid === false) {
+    reasons.push('invalid-review-summary');
+  }
   if (review.automaticRegressions > 0) {
     reasons.push('automatic-regression');
   }
@@ -220,6 +259,21 @@ function assessRelease({
     review.invalidSelections === 0
   ) {
     reasons.push('insufficient-preference');
+  }
+  if (
+    !review.pass &&
+    !reasons.some((reason) =>
+      [
+        'invalid-review-summary',
+        'automatic-regression',
+        'invalid-review-selection',
+        'invalid-review-coverage',
+        'human-review-regression',
+        'insufficient-preference',
+      ].includes(reason),
+    )
+  ) {
+    reasons.push('failed-review');
   }
 
   return {

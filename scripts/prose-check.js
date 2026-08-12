@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 
-const { analyzeProse, validatePreservation } = require('../lib/prose-analysis');
+const {
+  analyzeProse,
+  validateAnalysisOptions,
+  validatePreservation,
+} = require('../lib/prose-analysis');
 
 function parseOptions(args) {
   const options = {};
@@ -23,6 +27,7 @@ function parseOptions(args) {
       throw new Error(`Unknown option: ${args[index]}`);
     }
   }
+  validateAnalysisOptions(options);
   return options;
 }
 
@@ -40,15 +45,16 @@ function readStdin() {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  const input = await readStdin();
   let report;
 
   if (command === 'lint') {
-    report = analyzeProse(input, parseOptions(args));
+    const options = parseOptions(args);
+    report = analyzeProse(await readStdin(), options);
   } else if (command === 'preserve') {
     if (args.length > 0) {
       throw new Error('The preserve command does not accept options.');
     }
+    const input = await readStdin();
     const request = JSON.parse(input);
     if (typeof request.source !== 'string' || typeof request.output !== 'string') {
       throw new Error('Preservation input must contain string source and output fields.');

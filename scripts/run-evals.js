@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 
 const { createHash } = require('node:crypto');
-const { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} = require('node:fs');
 const { tmpdir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -25,12 +33,41 @@ function sha256(file) {
   return createHash('sha256').update(content).digest('hex');
 }
 
-function buildCaptureHashes({ casesPath, skillPath, policyPath }) {
-  return {
+function buildRuntimeSources(skillPath, referencesDir) {
+  return [
+    { name: 'SKILL.md', path: skillPath },
+    ...readdirSync(referencesDir)
+      .filter((file) => file.endsWith('.md'))
+      .sort()
+      .map((file) => ({
+        name: `references/${file}`,
+        path: join(referencesDir, file),
+      })),
+  ];
+}
+
+function sha256RuntimeSources(sources) {
+  const hash = createHash('sha256');
+  for (const source of [...sources].sort((left, right) => left.name.localeCompare(right.name))) {
+    const content = readFileSync(source.path, 'utf8').replace(/\r\n/g, '\n');
+    hash.update(source.name);
+    hash.update('\0');
+    hash.update(content);
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+function buildCaptureHashes({ casesPath, skillPath, policyPath, runtimeSources }) {
+  const hashes = {
     casesSha256: sha256(casesPath),
     skillSha256: sha256(skillPath),
     policySha256: sha256(policyPath),
   };
+  if (runtimeSources) {
+    hashes.runtimeSha256 = sha256RuntimeSources(runtimeSources);
+  }
+  return hashes;
 }
 
 function buildPrompt(scenario, arm) {
@@ -104,8 +141,15 @@ function run() {
   };
   const casesPath = join(root, 'evals', 'cases.jsonl');
   const skillPath = join(root, 'skills', 'signal-prose', 'SKILL.md');
-  const policyPath = join(root, 'skills', 'signal-prose', 'references', 'core-policy.md');
-  const captureHashes = buildCaptureHashes({ casesPath, skillPath, policyPath });
+  const referencesDir = join(root, 'skills', 'signal-prose', 'references');
+  const policyPath = join(referencesDir, 'core-policy.md');
+  const runtimeSources = buildRuntimeSources(skillPath, referencesDir);
+  const captureHashes = buildCaptureHashes({
+    casesPath,
+    skillPath,
+    policyPath,
+    runtimeSources,
+  });
   const cases = readFileSync(casesPath, 'utf8')
     .split(/\r?\n/)
     .filter(Boolean)
@@ -190,7 +234,9 @@ module.exports = {
   buildCommandProfile,
   buildCopilotArgs,
   buildPrompt,
+  buildRuntimeSources,
   findEmbeddedOutputs,
   findEmbeddedOutputsBySource,
   sha256,
+  sha256RuntimeSources,
 };

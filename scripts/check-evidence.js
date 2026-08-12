@@ -7,8 +7,10 @@ const {
   assessHumanReview,
   assessReviewEvidence,
   assessRelease,
+  buildRuntimeSources,
   findEmbeddedOutputsBySource,
   sha256,
+  sha256RuntimeSources,
 } = require('./run-evals');
 
 const root = join(__dirname, '..');
@@ -20,29 +22,48 @@ function readJsonl(file) {
     .map((line) => JSON.parse(line));
 }
 
+function flattenEvidenceRecords(recordsByArm) {
+  return Object.values(recordsByArm).flat();
+}
+
 function buildReport() {
   const casesPath = join(root, 'evals', 'cases.jsonl');
   const skillPath = join(root, 'skills', 'signal-prose', 'SKILL.md');
-  const policyPath = join(root, 'skills', 'signal-prose', 'references', 'core-policy.md');
+  const referencesDir = join(root, 'skills', 'signal-prose', 'references');
+  const policyPath = join(referencesDir, 'core-policy.md');
+  const runtimeSources = buildRuntimeSources(skillPath, referencesDir);
   const scenarios = readJsonl(casesPath);
-  const recordsByArm = {
-    'skill-only': readJsonl(join(root, 'evals', 'skill-only.jsonl')),
-    hybrid: readJsonl(join(root, 'evals', 'hybrid.jsonl')),
-  };
   const evidencePaths = {
     baseline: join(root, 'evals', 'baseline.jsonl'),
     skill: join(root, 'evals', 'skill-only.jsonl'),
     hybrid: join(root, 'evals', 'hybrid.jsonl'),
   };
+  const recordsByArm = {
+    baseline: readJsonl(evidencePaths.baseline),
+    'skill-only': readJsonl(evidencePaths.skill),
+    hybrid: readJsonl(evidencePaths.hybrid),
+  };
   const review = JSON.parse(readFileSync(join(root, 'evals', 'human-review.json'), 'utf8'));
+  const captureHashes = {
+    casesSha256: sha256(casesPath),
+    skillSha256: sha256(skillPath),
+    policySha256: sha256(policyPath),
+    runtimeSha256: sha256RuntimeSources(runtimeSources),
+  };
   const freshness = assessEvidenceFreshness(
     recordsByArm,
-    {
-      casesSha256: sha256(casesPath),
-      skillSha256: sha256(skillPath),
-      policySha256: sha256(policyPath),
-    },
+    captureHashes,
     scenarios.map(({ id }) => id),
+    {
+      baseline: ['casesSha256'],
+      'skill-only': [
+        'casesSha256',
+        'skillSha256',
+        'policySha256',
+        'runtimeSha256',
+      ],
+      hybrid: ['casesSha256', 'skillSha256', 'policySha256', 'runtimeSha256'],
+    },
   );
   const reviewAssessment = assessHumanReview(review, scenarios);
   const reviewEvidence = assessReviewEvidence(review.evidence, {
@@ -51,11 +72,10 @@ function buildReport() {
     hybrid: sha256(evidencePaths.hybrid),
   });
   const embeddedOutputs = findEmbeddedOutputsBySource(
-    {
-      skill: readFileSync(skillPath, 'utf8'),
-      policy: readFileSync(policyPath, 'utf8'),
-    },
-    Object.values(recordsByArm).flat(),
+    Object.fromEntries(
+      runtimeSources.map((source) => [source.name, readFileSync(source.path, 'utf8')]),
+    ),
+    flattenEvidenceRecords(recordsByArm),
   );
   const release = assessRelease({
     freshness,
@@ -94,4 +114,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildReport, main, readJsonl };
+module.exports = { buildReport, flattenEvidenceRecords, main, readJsonl };
