@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const evaluation = require('../scripts/run-evals');
@@ -109,6 +110,35 @@ test('baseline preflight accepts plugin inventory without Signal Prose', () => {
   assert.doesNotThrow(() =>
     evaluation.assertCleanBaselinePlugins('Installed plugins:\n- unrelated-plugin 2.0.0'),
   );
+});
+
+test('capture hashes map to the cases, Skill, and policy source files', () => {
+  assert.equal(typeof evaluation.buildCaptureHashes, 'function');
+
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-hashes-'));
+  const casesPath = path.join(tempRoot, 'cases');
+  const skillPath = path.join(tempRoot, 'skill');
+  const policyPath = path.join(tempRoot, 'policy');
+  fs.writeFileSync(casesPath, '');
+  fs.writeFileSync(skillPath, 'abc');
+  fs.writeFileSync(policyPath, 'hello');
+
+  try {
+    assert.deepEqual(
+      evaluation.buildCaptureHashes({
+        casesPath,
+        skillPath,
+        policyPath,
+      }),
+      {
+        casesSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        skillSha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+        policySha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+      },
+    );
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
 });
 
 for (const arm of ['skill-only', 'hybrid']) {

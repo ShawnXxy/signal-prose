@@ -25,6 +25,14 @@ function sha256(file) {
   return createHash('sha256').update(content).digest('hex');
 }
 
+function buildCaptureHashes({ casesPath, skillPath, policyPath }) {
+  return {
+    casesSha256: sha256(casesPath),
+    skillSha256: sha256(skillPath),
+    policySha256: sha256(policyPath),
+  };
+}
+
 function buildPrompt(scenario, arm) {
   const prefix = arm === 'skill-only' ? 'Use the /signal-prose skill. ' : '';
   return `${prefix}Return only the requested output; do not explain your work.\n\n${scenario.prompt}\n\n${scenario.input}`;
@@ -97,6 +105,7 @@ function run() {
   const casesPath = join(root, 'evals', 'cases.jsonl');
   const skillPath = join(root, 'skills', 'signal-prose', 'SKILL.md');
   const policyPath = join(root, 'skills', 'signal-prose', 'references', 'core-policy.md');
+  const captureHashes = buildCaptureHashes({ casesPath, skillPath, policyPath });
   const cases = readFileSync(casesPath, 'utf8')
     .split(/\r?\n/)
     .filter(Boolean)
@@ -144,9 +153,7 @@ function run() {
           model: profile.model,
           effort: profile.effort,
           arm,
-          casesSha256: sha256(casesPath),
-          skillSha256: sha256(skillPath),
-          policySha256: sha256(policyPath),
+          ...captureHashes,
           commandProfile: buildCommandProfile(arm, profile),
           ambientPluginCaveat:
             'Copilot CLI exposes no disable-all-plugins flag, so globally installed plugins remain available in every arm.',
@@ -179,6 +186,7 @@ module.exports = {
   assessReviewEvidence,
   assessRelease,
   assertCleanBaselinePlugins,
+  buildCaptureHashes,
   buildCommandProfile,
   buildCopilotArgs,
   buildPrompt,

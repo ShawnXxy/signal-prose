@@ -193,6 +193,45 @@ test('evidence freshness rejects incomplete and duplicate candidate arms', () =>
   });
 });
 
+test('evidence freshness reports missing metadata instead of throwing', () => {
+  const result = evaluation.assessEvidenceFreshness(
+    {
+      hybrid: [{ id: 'case-a' }],
+    },
+    {
+      casesSha256: 'cases',
+      skillSha256: 'skill',
+      policySha256: 'policy',
+    },
+    ['case-a'],
+  );
+
+  assert.equal(result.fresh, false);
+  assert.deepEqual(result.mismatches, [
+    {
+      arm: 'hybrid',
+      id: 'case-a',
+      field: 'casesSha256',
+      expected: 'cases',
+      actual: null,
+    },
+    {
+      arm: 'hybrid',
+      id: 'case-a',
+      field: 'skillSha256',
+      expected: 'skill',
+      actual: null,
+    },
+    {
+      arm: 'hybrid',
+      id: 'case-a',
+      field: 'policySha256',
+      expected: 'policy',
+      actual: null,
+    },
+  ]);
+});
+
 test('release assessment reports incomplete candidate evidence separately', () => {
   const result = evaluation.assessRelease({
     freshness: {

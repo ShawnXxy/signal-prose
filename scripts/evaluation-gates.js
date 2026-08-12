@@ -142,13 +142,14 @@ function assessEvidenceFreshness(recordsByArm, expected, expectedIds) {
 
     for (const record of records) {
       for (const field of ['casesSha256', 'skillSha256', 'policySha256']) {
-        if (record.metadata[field] !== expected[field]) {
+        const actual = record.metadata?.[field] ?? null;
+        if (actual !== expected[field]) {
           mismatches.push({
             arm,
             id: record.id,
             field,
             expected: expected[field],
-            actual: record.metadata[field],
+            actual,
           });
         }
       }
