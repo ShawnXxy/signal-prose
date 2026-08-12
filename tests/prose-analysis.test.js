@@ -302,3 +302,283 @@ test('preservation protects abbreviated and full commit hashes', () => {
     ],
   );
 });
+
+test('preservation protects timestamp ranges as one span', () => {
+  const timestamp = '2026-08-08 09:00-09:15 UTC';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: `Sample window: ${timestamp}.`,
+      output: 'Sample window: 2026-08-08 09:15 UTC-09:00.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'timestamp', span: timestamp }],
+  );
+});
+
+test('preservation protects ranges with full timestamp endpoints', () => {
+  const timestampRange = '2026-08-08T09:00Z - 2026-08-08T09:15Z';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: `Window: ${timestampRange}.`,
+      output: 'Window: 2026-08-08T09:15Z - 2026-08-08T09:00Z.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'timestamp', span: timestampRange }],
+  );
+});
+
+test('preservation protects request-style identifiers as one span', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'Request REQ-12345 failed.',
+      output: 'Request 12345 failed.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'identifier', span: 'REQ-12345' }],
+  );
+});
+
+test('preservation protects every segment of multipart request identifiers', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'Request req-prod-123 failed.',
+      output: 'Request prod-123 failed.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'identifier', span: 'req-prod-123' }],
+  );
+});
+
+test('preservation protects scaled quantities and quantity ranges', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'Throughput reached 120k events/min with 10-20 ms latency.',
+      output: 'Throughput reached 120 events/min with 20 ms-10 latency.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [
+      { kind: 'quantity', span: '120k events/min' },
+      { kind: 'quantity', span: '10-20 ms' },
+    ],
+  );
+});
+
+test('preservation protects ranges with units on both endpoints', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'Latency ranged from 10 ms - 20 ms.',
+      output: 'Latency ranged from 20 ms - 10 ms.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'quantity', span: '10 ms - 20 ms' }],
+  );
+});
+
+test('preservation protects version ranges as one span', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'Affected versions: v1.2.3 to v1.2.5.',
+      output: 'Affected versions: v1.2.5 to v1.2.3.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'version-range', span: 'v1.2.3 to v1.2.5' }],
+  );
+});
+
+test('preservation keeps absolute and relative path prefixes', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source:
+        'Compare G:/Repo/signal-prose/lib/prose-analysis.js, /usr/local/bin, and src/cache.js.',
+      output:
+        'Compare Repo/signal-prose/lib/prose-analysis.js, usr/local/bin, and cache.js.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [
+      { kind: 'file-path', span: 'G:/Repo/signal-prose/lib/prose-analysis.js' },
+      { kind: 'file-path', span: '/usr/local/bin' },
+      { kind: 'file-path', span: 'src/cache.js' },
+    ],
+  );
+});
+
+test('preservation does not absorb prose or sentence punctuation into paths', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'Use /usr/local/bin and src/cache.js.',
+      output: 'Use /usr/local/bin, and src/cache.js.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(report.issues, []);
+});
+
+test('preservation protects Windows file paths containing spaces', () => {
+  const filePath = 'C:\\Program Files\\nodejs\\node.exe';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: `Open ${filePath}.`,
+      output: 'Open C:\\Program-Files\\nodejs\\node.exe.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'file-path', span: filePath }],
+  );
+});
+
+test('preservation keeps spaced Windows paths separate from neighboring paths', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'Open C:\\Program Files\\nodejs\\node.exe and src\\cache.js.',
+      output: 'Open C:\\Program Files\\nodejs\\node.exe, and src\\cache.js.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(report.issues, []);
+});
+
+test('preservation keeps balanced parentheses in URLs', () => {
+  const url = 'https://example.com/a(b)';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: `See ${url}\nDetails follow.`,
+      output: 'See https://example.com/a(b\nDetails follow.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'url', span: url }],
+  );
+});
+
+test('preservation keeps URL-valid terminal punctuation', () => {
+  const url = 'https://example.com/!';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: `See ${url}`,
+      output: 'See https://example.com/',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'url', span: url }],
+  );
+});
+
+test('preservation excludes conventional sentence punctuation after URLs', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'See https://example.com/foo, and continue.',
+      output: 'See https://example.com/foo and continue.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(report.issues, []);
+});
+
+test('preservation excludes unbalanced URL delimiters before sentence punctuation', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'See (https://example.com/foo).',
+      output: 'See https://example.com/foo.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(report.issues, []);
+});
+
+test('preservation still detects deletion after trimming an unbalanced URL delimiter', () => {
+  const url = 'https://example.com/foo';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: `See (${url}).`,
+      output: 'See the runbook.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'url', span: url }],
+  );
+});
+
+test('preservation protects JSON array lines byte-for-byte', () => {
+  const payload = '["keep","exact"]';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: `Values:\n${payload}`,
+      output: 'Values:\n["exact","keep"]',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'structured-data', span: payload }],
+  );
+});
