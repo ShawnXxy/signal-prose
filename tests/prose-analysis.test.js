@@ -240,3 +240,30 @@ test('preservation protects function and configuration identifiers outside code 
     ],
   );
 });
+
+for (const option of ['--artifact', '--language']) {
+  test(`lint rejects ${option} without a value`, () => {
+    const result = run(['lint', option], 'Plain text.');
+
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, new RegExp(`Missing value for ${option}`));
+  });
+}
+
+test('preservation rejects protected values that are not an array of strings', () => {
+  for (const protectedValue of [null, 'tenantId', ['tenantId', 42], ['']]) {
+    const result = run(
+      ['preserve'],
+      JSON.stringify({
+        source: 'Keep tenantId.',
+        output: 'Keep the tenant.',
+        protected: protectedValue,
+      }),
+    );
+
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /protected must be an array of non-empty strings/i);
+  }
+});

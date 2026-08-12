@@ -6,10 +6,18 @@ function parseOptions(args) {
   const options = {};
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === '--artifact') {
-      options.artifact = args[index + 1];
+      const value = args[index + 1];
+      if (!value || value.startsWith('--')) {
+        throw new Error('Missing value for --artifact.');
+      }
+      options.artifact = value;
       index += 1;
     } else if (args[index] === '--language') {
-      options.language = args[index + 1];
+      const value = args[index + 1];
+      if (!value || value.startsWith('--')) {
+        throw new Error('Missing value for --language.');
+      }
+      options.language = value;
       index += 1;
     } else {
       throw new Error(`Unknown option: ${args[index]}`);
