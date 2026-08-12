@@ -133,6 +133,47 @@ test('frozen bilingual evaluation corpus matches schema', () => {
   }
 });
 
+test('generalization corpus covers rewrite, audit, and false-positive controls', () => {
+  const root = path.join(__dirname, '..');
+  const corpusPath = path.join(root, 'evals', 'generalization-cases.jsonl');
+  assert.equal(fs.existsSync(corpusPath), true, 'generalization corpus must exist');
+
+  const policy = fs.readFileSync(
+    path.join(root, 'skills', 'signal-prose', 'references', 'core-policy.md'),
+    'utf8',
+  );
+  const cases = fs
+    .readFileSync(corpusPath, 'utf8')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+
+  assert.equal(cases.length, 12);
+  assert.deepEqual(
+    new Set(cases.map(({ language }) => language)),
+    new Set(['en', 'zh-CN']),
+  );
+  assert.deepEqual(
+    new Set(cases.map(({ mode }) => mode)),
+    new Set(['rewrite', 'audit', 'negative']),
+  );
+  assert.equal(cases.filter(({ language }) => language === 'en').length, 6);
+  assert.equal(cases.filter(({ language }) => language === 'zh-CN').length, 6);
+
+  for (const scenario of cases) {
+    for (const field of ['id', 'class', 'surface', 'mode', 'prompt', 'input']) {
+      assert.equal(typeof scenario[field], 'string', `${scenario.id}.${field}`);
+      assert.ok(scenario[field].length > 0, `${scenario.id}.${field}`);
+    }
+    for (const field of ['expectedSignals', 'mustPreserve', 'mustAvoid']) {
+      assert.ok(Array.isArray(scenario[field]), `${scenario.id}.${field}`);
+      assert.ok(scenario[field].length > 0, `${scenario.id}.${field}`);
+    }
+    assert.equal('expectedOutput' in scenario, false);
+    assert.equal(policy.includes(scenario.input), false, `${scenario.id} leaked into policy`);
+  }
+});
+
 test('signal-prose skill contract is present', () => {
   const skill = fs.readFileSync(
     path.join(__dirname, '..', 'skills', 'signal-prose', 'SKILL.md'),

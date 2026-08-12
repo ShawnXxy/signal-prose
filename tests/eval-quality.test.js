@@ -4,6 +4,8 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { assessHumanReview, findEmbeddedOutputsBySource } = require('../scripts/run-evals');
+
 const checks = {
   'docs-en': {
     required: [/\blikely\b/i, /842 ms/, /req-7F3A/, /2026-08-08 09:00-09:15 UTC/],
@@ -115,4 +117,41 @@ test('human preference gate is bound to current evidence and passes', () => {
   assert.equal(review.summary.automaticRegressions, 0);
   assert.equal(review.summary.invalidSelections, 0);
   assert.doesNotMatch(JSON.stringify(review.cases), /invalid-selection/);
+});
+
+test('runtime Skill and policy do not embed retained candidate outputs', () => {
+  const root = path.join(__dirname, '..');
+  const sources = {
+    skill: fs.readFileSync(path.join(root, 'skills', 'signal-prose', 'SKILL.md'), 'utf8'),
+    policy: fs.readFileSync(
+      path.join(root, 'skills', 'signal-prose', 'references', 'core-policy.md'),
+      'utf8',
+    ),
+  };
+  const records = ['skill-only', 'hybrid'].flatMap((arm) =>
+    fs
+      .readFileSync(path.join(root, 'evals', `${arm}.jsonl`), 'utf8')
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => JSON.parse(line)),
+  );
+
+  assert.deepEqual(findEmbeddedOutputsBySource(sources, records), []);
+});
+
+test('retained review records the category-aware release gate', () => {
+  const root = path.join(__dirname, '..');
+  const review = JSON.parse(fs.readFileSync(path.join(root, 'evals', 'human-review.json')));
+  const scenarios = fs
+    .readFileSync(path.join(root, 'evals', 'cases.jsonl'), 'utf8')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  const assessment = assessHumanReview(review, scenarios);
+
+  assert.deepEqual(review.releaseGate, {
+    version: 2,
+    result: assessment.pass ? 'pass' : 'fail',
+    regressions: assessment.regressions,
+  });
 });

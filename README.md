@@ -4,7 +4,7 @@
 
 **Developer prose from AI coding agents, minus the filler.**
 
-A portable Agent Skill and Copilot CLI plugin for direct, precise docs, PRs, reviews, comments, and commits in international English and Simplified Chinese.
+A portable Agent Skill, Copilot CLI plugin, and zero-dependency validation toolkit for direct, precise docs, PRs, reviews, comments, and commits in international English and Simplified Chinese.
 
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-brightgreen.svg)
@@ -52,6 +52,26 @@ The recorded outputs are in [`evals/baseline.jsonl`](evals/baseline.jsonl), [`ev
 Covered artifacts include documentation, architecture documents, ADRs, runbooks, reports, pull requests, issues, commit messages, changelogs, release notes, code reviews, review comments, Markdown, plain-text, and HTML artifacts.
 
 Signal Prose does not rewrite ordinary chat, untouched prose, source tokens, generated code, or structured data.
+
+## Audit and validation
+
+The optional CLI reports style residuals without making authorship claims:
+
+```shell
+node scripts/prose-check.js lint --artifact review --language en < review.txt
+```
+
+It masks code, URLs, paths, and structured data before applying artifact-aware English or Simplified Chinese rules. Findings use category IDs and locations, return `"authorshipClaim": false`, and exit with status 1 when residuals are found.
+
+Preservation validation compares source and edited text:
+
+```shell
+node scripts/prose-check.js preserve < comparison.json
+```
+
+`comparison.json` contains `source` and `output` strings plus an optional `protected` string array. The command checks exact retention of code, URLs, paths, versions, quantities, modality, placeholders, hashes, identifiers, and structured data.
+
+The detailed rule boundaries are in [`patterns-en.md`](skills/signal-prose/references/patterns-en.md), [`patterns-zh.md`](skills/signal-prose/references/patterns-zh.md), and [`artifact-tolerances.md`](skills/signal-prose/references/artifact-tolerances.md).
 
 ## Install
 
@@ -103,9 +123,9 @@ Validate Copilot CLI by confirming the plugin with `copilot --plugin-dir . plugi
 
 ## Evidence
 
-Signal Prose ships with 12 frozen scenarios across five persisted-artifact classes plus negative controls, each tested in English and Simplified Chinese. Both the Skill-only and hybrid arms pass deterministic preservation and scope gates.
+Signal Prose ships with 12 frozen regression scenarios and 12 broader generalization scenarios across English and Simplified Chinese. The frozen Skill-only and hybrid captures pass their original deterministic preservation and scope checks.
 
-The retained blinded review records:
+The retained blinded review under the original aggregate gate records:
 
 | Outcome | Cases |
 | --- | ---: |
@@ -114,7 +134,9 @@ The retained blinded review records:
 | Tie | 6 |
 | Automatic regressions | 0 |
 
-See [`evals/human-review.json`](evals/human-review.json) for the evidence-bound result and [`evals/rubric.md`](evals/rubric.md) for the release gates. The corpus is small and synthetic by design; validate the target host before claiming activation there.
+The stricter category-aware gate rejects this retained review because `workflow-prose` and English each regress against baseline. The current runtime Skill and reference set also differ from the retained capture hashes, so this evidence is historical rather than release-ready. Run `npm run eval:status` for the machine-readable reasons; `npm run eval:gate` exits nonzero until fresh candidate captures and a new blinded review satisfy every gate.
+
+See [`evals/human-review.json`](evals/human-review.json), [`evals/rubric.md`](evals/rubric.md), and [`evals/generalization-cases.jsonl`](evals/generalization-cases.jsonl). The corpus remains small and synthetic; validate the target host before claiming activation there.
 
 ## Privacy and failure behavior
 
@@ -132,11 +154,15 @@ Development-only evaluation commands invoke Copilot CLI and overwrite synthetic 
 
 ```shell
 npm test
+npm run prose:lint -- --artifact documentation --language en
+npm run prose:preserve
+npm run eval:status
+npm run eval:baseline
 npm run eval:skill
 npm run eval:hybrid
 ```
 
-The evaluation commands overwrite `evals/skill-only.jsonl` and `evals/hybrid.jsonl`. Rerunning either command invalidates the retained human review until a new blinded review is recorded.
+Set `SIGNAL_PROSE_EVAL_MODEL` and `SIGNAL_PROSE_EVAL_EFFORT` to capture another supported profile. Baseline capture aborts when the global plugin inventory contains Signal Prose. Evaluation commands overwrite their corresponding JSONL file, and rerunning an arm invalidates the retained human review until a new blinded review is recorded.
 
 ## License
 

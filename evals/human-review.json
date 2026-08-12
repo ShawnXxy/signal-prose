@@ -8,6 +8,24 @@
     "hybrid": "bfaec0cc09250667a22adeaff87abcd96c6c97194e20a59d8ac069b92dcc9dd5"
   },
   "result": "pass",
+  "releaseGate": {
+    "version": 2,
+    "result": "fail",
+    "regressions": [
+      {
+        "dimension": "class",
+        "value": "workflow-prose",
+        "candidatePreferred": 0,
+        "baselinePreferred": 1
+      },
+      {
+        "dimension": "language",
+        "value": "en",
+        "candidatePreferred": 0,
+        "baselinePreferred": 2
+      }
+    ]
+  },
   "summary": {
     "candidatePreferred": 4,
     "baselinePreferred": 2,
