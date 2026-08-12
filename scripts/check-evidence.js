@@ -7,10 +7,10 @@ const {
   assessHumanReview,
   assessReviewEvidence,
   assessRelease,
+  buildCaptureHashes,
   buildRuntimeSources,
   findEmbeddedOutputsBySource,
   sha256,
-  sha256RuntimeSources,
 } = require('./run-evals');
 
 const root = join(__dirname, '..');
@@ -44,12 +44,12 @@ function buildReport() {
     hybrid: readJsonl(evidencePaths.hybrid),
   };
   const review = JSON.parse(readFileSync(join(root, 'evals', 'human-review.json'), 'utf8'));
-  const captureHashes = {
-    casesSha256: sha256(casesPath),
-    skillSha256: sha256(skillPath),
-    policySha256: sha256(policyPath),
-    runtimeSha256: sha256RuntimeSources(runtimeSources),
-  };
+  const captureHashes = buildCaptureHashes({
+    casesPath,
+    skillPath,
+    policyPath,
+    runtimeSources,
+  });
   const freshness = assessEvidenceFreshness(
     recordsByArm,
     captureHashes,

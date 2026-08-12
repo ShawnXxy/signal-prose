@@ -212,6 +212,138 @@ test('capture freshness includes every runtime reference file', () => {
   }
 });
 
+test('runtime source hash uses a locale-independent canonical manifest', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-manifest-'));
+  const zPath = path.join(tempRoot, 'z');
+  const umlautPath = path.join(tempRoot, 'umlaut');
+  fs.writeFileSync(zPath, 'z\r\n');
+  fs.writeFileSync(umlautPath, 'a\r');
+  const sources = [
+    { name: 'references/ä.md', path: umlautPath },
+    { name: 'references/z.md', path: zPath },
+  ];
+  const originalOrder = sources.map(({ name }) => name);
+
+  try {
+    assert.equal(
+      evaluation.sha256RuntimeSources(sources),
+      'f16b5fe571fbc0d780a84b5ec0571ba496d33d54bc48597b61e38e213341c6bd',
+    );
+    assert.deepEqual(
+      sources.map(({ name }) => name),
+      originalOrder,
+    );
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('runtime source hash rejects ambiguous manifests', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-invalid-manifest-'));
+  const sourcePath = path.join(tempRoot, 'source');
+  fs.writeFileSync(sourcePath, 'content');
+
+  try {
+    assert.throws(() => evaluation.sha256RuntimeSources([]), /at least one source/i);
+    assert.throws(
+      () =>
+        evaluation.sha256RuntimeSources([
+          { name: 'references/a.md', path: sourcePath },
+          { name: 'references/a.md', path: sourcePath },
+        ]),
+      /duplicate runtime source name/i,
+    );
+    for (const name of [
+      '',
+      '/absolute.md',
+      'C:/absolute.md',
+      'references\\windows.md',
+      'references/../escape.md',
+      'references/\u0065\u0301.md',
+      'references/bad\0name.md',
+    ]) {
+      assert.throws(
+        () => evaluation.sha256RuntimeSources([{ name, path: sourcePath }]),
+        /invalid runtime source name/i,
+      );
+    }
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('runtime source hash is self-delimiting for NUL content', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-nul-manifest-'));
+  const combinedPath = path.join(tempRoot, 'combined');
+  const aPath = path.join(tempRoot, 'a');
+  const bPath = path.join(tempRoot, 'b');
+  fs.writeFileSync(combinedPath, 'x\0b\0y');
+  fs.writeFileSync(aPath, 'x');
+  fs.writeFileSync(bPath, 'y');
+
+  try {
+    assert.notEqual(
+      evaluation.sha256RuntimeSources([{ name: 'a', path: combinedPath }]),
+      evaluation.sha256RuntimeSources([
+        { name: 'a', path: aPath },
+        { name: 'b', path: bPath },
+      ]),
+    );
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('runtime source discovery includes only regular Markdown files', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-discovery-'));
+  const skillPath = path.join(tempRoot, 'SKILL.md');
+  const referencesDir = path.join(tempRoot, 'references');
+  fs.mkdirSync(referencesDir);
+  fs.writeFileSync(skillPath, 'skill');
+  fs.writeFileSync(path.join(referencesDir, 'b.md'), 'b');
+  fs.writeFileSync(path.join(referencesDir, 'a.md'), 'a');
+  fs.writeFileSync(path.join(referencesDir, 'ignored.txt'), 'ignored');
+  fs.mkdirSync(path.join(referencesDir, 'nested.md'));
+
+  try {
+    assert.deepEqual(
+      evaluation.buildRuntimeSources(skillPath, referencesDir).map(({ name }) => name),
+      ['SKILL.md', 'references/a.md', 'references/b.md'],
+    );
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('runtime source hash is checkout-path independent and reports read failures', () => {
+  const firstRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-runtime-a-'));
+  const secondRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-prose-runtime-b-'));
+  const firstPath = path.join(firstRoot, 'source');
+  const secondPath = path.join(secondRoot, 'source');
+  fs.writeFileSync(firstPath, 'same\r\ncontent');
+  fs.writeFileSync(secondPath, 'same\ncontent');
+
+  try {
+    assert.equal(
+      evaluation.sha256RuntimeSources([{ name: 'references/source.md', path: firstPath }]),
+      evaluation.sha256RuntimeSources([{ name: 'references/source.md', path: secondPath }]),
+    );
+    const missingPath = path.join(firstRoot, 'missing');
+    assert.throws(
+      () =>
+        evaluation.sha256RuntimeSources([
+          { name: 'references/missing.md', path: missingPath },
+        ]),
+      (error) =>
+        /references\/missing\.md/.test(error.message) &&
+        error.message.includes(missingPath),
+    );
+  } finally {
+    fs.rmSync(firstRoot, { recursive: true, force: true });
+    fs.rmSync(secondRoot, { recursive: true, force: true });
+  }
+});
+
 for (const arm of ['skill-only', 'hybrid']) {
   test(`${arm} historical evidence is complete and stale against current runtime`, () => {
     const root = path.join(__dirname, '..');

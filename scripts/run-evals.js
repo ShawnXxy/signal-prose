@@ -27,6 +27,7 @@ const defaultProfile = {
   model: 'gpt-5.4',
   effort: 'medium',
 };
+const RUNTIME_MANIFEST_VERSION = 'signal-prose-runtime-sources-v1';
 
 function resolveProfile(env = process.env, defaults = defaultProfile) {
   const valueOrDefault = (value, fallback) => {
@@ -43,33 +44,81 @@ function resolveProfile(env = process.env, defaults = defaultProfile) {
 }
 
 function sha256(file) {
-  const content = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const content = normalizeSourceText(readFileSync(file, 'utf8'));
   return createHash('sha256').update(content).digest('hex');
+}
+
+function normalizeSourceText(content) {
+  return content.replace(/\r\n?/g, '\n');
+}
+
+function compareUtf8(left, right) {
+  return Buffer.compare(Buffer.from(left, 'utf8'), Buffer.from(right, 'utf8'));
 }
 
 function buildRuntimeSources(skillPath, referencesDir) {
   return [
     { name: 'SKILL.md', path: skillPath },
-    ...readdirSync(referencesDir)
-      .filter((file) => file.endsWith('.md'))
-      .sort()
-      .map((file) => ({
-        name: `references/${file}`,
-        path: join(referencesDir, file),
+    ...readdirSync(referencesDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+      .sort((left, right) => compareUtf8(left.name, right.name))
+      .map((entry) => ({
+        name: `references/${entry.name}`,
+        path: join(referencesDir, entry.name),
       })),
   ];
 }
 
-function sha256RuntimeSources(sources) {
-  const hash = createHash('sha256');
-  for (const source of [...sources].sort((left, right) => left.name.localeCompare(right.name))) {
-    const content = readFileSync(source.path, 'utf8').replace(/\r\n/g, '\n');
-    hash.update(source.name);
-    hash.update('\0');
-    hash.update(content);
-    hash.update('\0');
+function validateRuntimeSourceName(name) {
+  if (
+    typeof name !== 'string' ||
+    name.length === 0 ||
+    name !== name.normalize('NFC') ||
+    name.includes('\0') ||
+    name.includes('\\') ||
+    name.startsWith('/') ||
+    /^[A-Za-z]:/.test(name)
+  ) {
+    throw new Error(`Invalid runtime source name: ${JSON.stringify(name)}`);
   }
-  return hash.digest('hex');
+  const segments = name.split('/');
+  if (segments.some((segment) => segment.length === 0 || segment === '.' || segment === '..')) {
+    throw new Error(`Invalid runtime source name: ${JSON.stringify(name)}`);
+  }
+}
+
+function sha256RuntimeSources(sources) {
+  if (!Array.isArray(sources) || sources.length === 0) {
+    throw new Error('Runtime source manifest requires at least one source.');
+  }
+
+  const names = new Set();
+  const entries = sources.map((source) => {
+    validateRuntimeSourceName(source?.name);
+    if (names.has(source.name)) {
+      throw new Error(`Duplicate runtime source name: ${source.name}`);
+    }
+    names.add(source.name);
+    if (typeof source.path !== 'string' || source.path.length === 0) {
+      throw new Error(`Invalid runtime source path for ${source.name}.`);
+    }
+
+    let content;
+    try {
+      content = normalizeSourceText(readFileSync(source.path, 'utf8'));
+    } catch (error) {
+      const wrapped = new Error(
+        `Failed to read runtime source ${source.name} at ${source.path}: ${error.message}`,
+      );
+      wrapped.cause = error;
+      throw wrapped;
+    }
+    return [source.name, content];
+  });
+  entries.sort((left, right) => compareUtf8(left[0], right[0]));
+
+  const manifest = JSON.stringify([RUNTIME_MANIFEST_VERSION, entries]);
+  return createHash('sha256').update(manifest, 'utf8').digest('hex');
 }
 
 function buildCaptureHashes({ casesPath, skillPath, policyPath, runtimeSources }) {
