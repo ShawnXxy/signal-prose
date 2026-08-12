@@ -267,3 +267,38 @@ test('preservation rejects protected values that are not an array of strings', (
     assert.match(result.stderr, /protected must be an array of non-empty strings/i);
   }
 });
+
+test('preservation does not classify ordinary hex-letter words as hashes', () => {
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: 'The buffer was defaced during cleanup.',
+      output: 'The buffer changed during cleanup.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(report.issues, []);
+});
+
+test('preservation protects abbreviated and full commit hashes', () => {
+  const abbreviated = 'abcdef1';
+  const full = 'abcdefabcdefabcdefabcdefabcdefabcdefabcd';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: `Compare ${abbreviated} with ${full}.`,
+      output: 'Compare the previous and current commits.',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [
+      { kind: 'hash', span: abbreviated },
+      { kind: 'hash', span: full },
+    ],
+  );
+});
