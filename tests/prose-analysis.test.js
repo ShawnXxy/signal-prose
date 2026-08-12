@@ -54,6 +54,17 @@ test('lint masks protected text correctly after astral Unicode characters', () =
   assert.deepEqual(report.issues.map(({ id }) => id), ['generic-praise']);
 });
 
+test('lint masks an entire fenced block when it contains structured data', () => {
+  const result = run(
+    ['lint', '--artifact', 'documentation', '--language', 'en'],
+    '```text\n{"mode":"safe"}\nHere\'s what changed.\n```',
+  );
+  const report = parseResult(result);
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(report.issues, []);
+});
+
 test('lint reports Simplified Chinese framing and inflated product language', () => {
   const result = run(
     ['lint', '--artifact', 'documentation', '--language', 'zh-CN'],
@@ -580,5 +591,22 @@ test('preservation protects JSON array lines byte-for-byte', () => {
   assert.deepEqual(
     report.issues.map(({ kind, span }) => ({ kind, span })),
     [{ kind: 'structured-data', span: payload }],
+  );
+});
+
+test('preservation protects a complete fenced block before nested structured data', () => {
+  const fenced = '```text\n{"mode":"safe"}\nHere\'s what remains.\n```';
+  const result = run(
+    ['preserve'],
+    JSON.stringify({
+      source: fenced,
+      output: '```text\n{"mode":"safe"}\nChanged.\n```',
+    }),
+  );
+  const report = parseResult(result);
+
+  assert.deepEqual(
+    report.issues.map(({ kind, span }) => ({ kind, span })),
+    [{ kind: 'fenced-code', span: fenced }],
   );
 });
