@@ -82,6 +82,38 @@ test('evaluation profile can select another model and effort', () => {
   );
 });
 
+test('evaluation profile normalizes environment overrides', () => {
+  assert.equal(typeof evaluation.resolveProfile, 'function');
+
+  for (const { env, expected } of [
+    {
+      env: { SIGNAL_PROSE_EVAL_MODEL: '', SIGNAL_PROSE_EVAL_EFFORT: '' },
+      expected: { model: 'gpt-5.4', effort: 'medium' },
+    },
+    {
+      env: { SIGNAL_PROSE_EVAL_MODEL: '   ', SIGNAL_PROSE_EVAL_EFFORT: '\t' },
+      expected: { model: 'gpt-5.4', effort: 'medium' },
+    },
+    {
+      env: {
+        SIGNAL_PROSE_EVAL_MODEL: ' gpt-5.6-sol ',
+        SIGNAL_PROSE_EVAL_EFFORT: ' high ',
+      },
+      expected: { model: 'gpt-5.6-sol', effort: 'high' },
+    },
+    {
+      env: { SIGNAL_PROSE_EVAL_MODEL: 'custom-model' },
+      expected: { model: 'custom-model', effort: 'medium' },
+    },
+    {
+      env: { SIGNAL_PROSE_EVAL_EFFORT: 'future-effort' },
+      expected: { model: 'gpt-5.4', effort: 'future-effort' },
+    },
+  ]) {
+    assert.deepEqual(evaluation.resolveProfile(env), expected);
+  }
+});
+
 test('baseline evaluation does not mount the Signal Prose plugin', () => {
   const args = buildCopilotArgs(scenario, 'baseline', undefined, {
     model: 'gpt-5.4',

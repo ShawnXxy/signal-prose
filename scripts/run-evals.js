@@ -28,6 +28,20 @@ const defaultProfile = {
   effort: 'medium',
 };
 
+function resolveProfile(env = process.env, defaults = defaultProfile) {
+  const valueOrDefault = (value, fallback) => {
+    if (typeof value !== 'string') {
+      return fallback;
+    }
+    return value.trim() || fallback;
+  };
+
+  return {
+    model: valueOrDefault(env.SIGNAL_PROSE_EVAL_MODEL, defaults.model),
+    effort: valueOrDefault(env.SIGNAL_PROSE_EVAL_EFFORT, defaults.effort),
+  };
+}
+
 function sha256(file) {
   const content = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   return createHash('sha256').update(content).digest('hex');
@@ -135,10 +149,7 @@ function run() {
   }
 
   const outputPath = resolve(root, process.argv[3] ?? `evals/${arm}.jsonl`);
-  const profile = {
-    model: process.env.SIGNAL_PROSE_EVAL_MODEL ?? defaultProfile.model,
-    effort: process.env.SIGNAL_PROSE_EVAL_EFFORT ?? defaultProfile.effort,
-  };
+  const profile = resolveProfile();
   const casesPath = join(root, 'evals', 'cases.jsonl');
   const skillPath = join(root, 'skills', 'signal-prose', 'SKILL.md');
   const referencesDir = join(root, 'skills', 'signal-prose', 'references');
@@ -237,6 +248,7 @@ module.exports = {
   buildRuntimeSources,
   findEmbeddedOutputs,
   findEmbeddedOutputsBySource,
+  resolveProfile,
   sha256,
   sha256RuntimeSources,
 };
