@@ -6,6 +6,8 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test",
+    "version:check": "node scripts/version-sequence.js check",
+    "version:bump": "node scripts/version-sequence.js bump",
     "prose:lint": "node scripts/prose-check.js lint",
     "prose:preserve": "node scripts/prose-check.js preserve",
     "eval:status": "node scripts/check-evidence.js",
