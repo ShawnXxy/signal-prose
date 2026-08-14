@@ -1,7 +1,7 @@
 {
   "name": "signal-prose",
   "description": "Ambient guidance for precise developer-facing prose in international English and Simplified Chinese.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "keywords": ["writing", "documentation", "code-review", "chinese", "english"],
   "skills": "skills/",

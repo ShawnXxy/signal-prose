@@ -1,6 +1,6 @@
 {
   "name": "signal-prose",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Ambient authoring guidance for precise developer-facing prose.",
   "license": "MIT",
