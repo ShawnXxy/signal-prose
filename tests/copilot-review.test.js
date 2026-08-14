@@ -9,7 +9,10 @@ test('pull requests automatically request a Copilot review', () => {
     'utf8',
   );
 
-  assert.match(workflow, /pull_request_target:\s+types: \[opened, ready_for_review\]/);
+  assert.match(
+    workflow,
+    /pull_request_target:\s+types: \[opened, ready_for_review, synchronize\]/,
+  );
   assert.match(workflow, /if: github\.event\.pull_request\.draft == false/);
   assert.match(workflow, /pull-requests: write/);
   assert.match(workflow, /reviewers\[\]=copilot-pull-request-reviewer\[bot\]/);
