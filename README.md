@@ -86,6 +86,19 @@ copilot plugin marketplace add ShawnXxy/signal-prose
 copilot plugin install signal-prose@signal-prose
 ```
 
+### Check for updates
+
+Refresh the marketplace, then ask Copilot CLI to update the plugin:
+
+```shell
+copilot plugin marketplace update signal-prose
+copilot plugin update signal-prose@signal-prose
+```
+
+The update command reports the previous and current versions when an update is installed. Run `copilot plugin list` to show the installed version.
+
+After a push to `main` passes `version:check` and the test suite, the `Version sequence` workflow publishes the next patch version in `package.json`, `plugin.json`, and `.github/plugin/marketplace.json`.
+
 ### Local development
 
 From the repository root:
@@ -154,6 +167,7 @@ Development-only evaluation commands invoke Copilot CLI and overwrite synthetic 
 
 ```shell
 npm test
+npm run version:check
 npm run prose:lint -- --artifact documentation --language en
 npm run prose:preserve
 npm run eval:status
